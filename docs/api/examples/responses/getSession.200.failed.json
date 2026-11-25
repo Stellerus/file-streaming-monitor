@@ -1,0 +1,18 @@
+{
+  "id": "1d2c3b4a-5f6e-4d7c-9b8a-0f1e2d3c4b5a",
+  "fileName": "lecture-99.mp4",
+  "clientId": "android-7f3a",
+  "transferId": null,
+  "status": "failed",
+  "statusCode": 404,
+  "errorCode": "file_not_found",
+  "rangeStart": null,
+  "rangeEnd": null,
+  "bytesExpected": 0,
+  "bytesSent": 0,
+  "startedAt": "2026-11-24T11:45:00+00:00",
+  "endedAt": "2026-11-24T11:45:00+00:00",
+  "durationMs": 0,
+  "averageBytesPerSecond": 0,
+  "currentBytesPerSecond": 0
+}

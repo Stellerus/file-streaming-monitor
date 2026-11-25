@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ErrorCode.schema.json",
+  "title": "ErrorCode",
+  "x-api-version": "1.1.0",
+  "type": "string",
+  "description": "Machine-readable reason of a failed session or an error response.\n\n| Code | HTTP | Meaning |\n|---|---|---|\n| `invalid_file_name` | 400 | Name with a path separator, `..`, a leading dot or empty |\n| `file_not_found` | 404 | No such file in the catalog |\n| `range_not_satisfiable` | 416 | Range starts beyond the end of the file |\n| `server_error` | 500 | Unexpected server failure |\n| `unauthorized` | 401 | Administrator token missing or wrong |\n| `session_not_found` | 404 | No session with this id |\n| `validation_failed` | 400 | Invalid query parameter or body |\n| `rate_limited` | 429 | Administrator rate limit used up |\n",
+  "enum": [
+    "invalid_file_name",
+    "file_not_found",
+    "range_not_satisfiable",
+    "server_error",
+    "unauthorized",
+    "session_not_found",
+    "validation_failed",
+    "rate_limited"
+  ]
+}

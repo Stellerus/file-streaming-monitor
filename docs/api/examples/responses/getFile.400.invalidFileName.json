@@ -1,0 +1,7 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Invalid file name",
+  "status": 400,
+  "detail": "The file name must be a plain name without path separators, '..' or a leading dot.",
+  "code": "invalid_file_name"
+}

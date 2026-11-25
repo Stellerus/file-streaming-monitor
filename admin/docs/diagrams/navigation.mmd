@@ -1,0 +1,17 @@
+flowchart TD
+    START(("Open the app")) --> G{"Token stored?"}
+    G -->|no| LOGIN["/login · W0 Sign in<br/>token form + validation"]
+    G -->|yes| DASH
+    LOGIN -->|"invalid input"| LOGIN
+    LOGIN -->|"server: 401"| LOGIN
+    LOGIN -->|"token OK → back to the requested page"| DASH["/dashboard · W1<br/>live load, throughput chart"]
+    DASH <--> SES["/sessions · W2<br/>search · status · sort · pages"]
+    SES -->|"row click / Enter"| DET["/sessions/:id · W3<br/>session details"]
+    DET -->|"transfer id link"| SES
+    DASH <--> STAT["/statistics · W4<br/>period form · errors by type"]
+    DASH <--> FILES["/files · W5<br/>catalog · search · sort"]
+    DASH <--> SET["/settings · W6<br/>monitoring switch · export"]
+    SET -->|"turn off"| CONF{"Confirm dialog"}
+    CONF -->|"Turn off / Cancel"| SET
+    ANY["any page"] -->|"API answers 401"| LOGIN
+    ANY -->|"unknown URL"| NF["* · Not found"]

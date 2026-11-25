@@ -1,0 +1,196 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        margin: 0;
+        font-family: Arial, Helvetica, sans-serif;
+        background: #fff;
+        color: #111827;
+      }
+      .wrap {
+        width: 1100px;
+        padding: 28px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 18px;
+      }
+      .layer {
+        border: 2px solid var(--c);
+        border-radius: 12px;
+        padding: 12px 14px 14px;
+        background: var(--bg);
+      }
+      .layer h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+        color: var(--c);
+        display: flex;
+        justify-content: space-between;
+      }
+      .layer h2 span {
+        font-weight: normal;
+        color: #374151;
+        font-size: 13px;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+      }
+      .box {
+        flex: 1;
+        background: #fff;
+        border: 1px solid #9ca3af;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 13px;
+        line-height: 1.35;
+      }
+      .box b {
+        display: block;
+        font-size: 13.5px;
+        margin-bottom: 2px;
+      }
+      .arrow {
+        display: flex;
+        justify-content: center;
+        gap: 100px;
+        font-size: 12.5px;
+        color: #374151;
+        height: 40px;
+        align-items: center;
+      }
+      .arrow div {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .down::before {
+        content: '▼';
+        color: #1e40af;
+        font-size: 16px;
+      }
+      .up::before {
+        content: '▲';
+        color: #15803d;
+        font-size: 16px;
+      }
+      .cols {
+        display: flex;
+        gap: 14px;
+      }
+      .cols > .layer {
+        flex: 1;
+      }
+      .server {
+        border: 2px solid #111827;
+        border-radius: 12px;
+        padding: 12px;
+        text-align: center;
+        background: #f3f4f6;
+        font-size: 14px;
+      }
+      .side {
+        font-size: 12.5px;
+        color: #374151;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Admin SPA — architecture (React, component-based, feature-sliced folders)</h1>
+      <div class="layer" style="--c: #1e40af; --bg: #eff6ff">
+        <h2>① App shell <span>src/app, src/layouts</span></h2>
+        <div class="row">
+          <div class="box"><b>App</b>ErrorBoundary → Jotai Provider → BrowserRouter → routes; ToastHost</div>
+          <div class="box">
+            <b>Routes</b>/login · /dashboard · /sessions · /sessions/:id · /statistics · /files · /settings ·
+            * — pages lazy-loaded
+          </div>
+          <div class="box"><b>RequireAuth</b>route guard → /login (remembers target)</div>
+          <div class="box">
+            <b>Layouts</b>AppLayout (nav, live indicator, theme, sign-out, mobile menu) · AuthLayout
+          </div>
+        </div>
+      </div>
+      <div class="arrow"><div class="down">renders</div></div>
+      <div class="layer" style="--c: #7c3aed; --bg: #f5f3ff">
+        <h2>② Pages (containers) <span>src/pages/*</span></h2>
+        <div class="row">
+          <div class="box"><b>LoginPage</b>controlled form, validation, token check</div>
+          <div class="box"><b>DashboardPage</b>tiles, throughput chart, live table</div>
+          <div class="box">
+            <b>SessionsPage · SessionDetailsPage</b>search, filter, sort, pages (URL state)
+          </div>
+          <div class="box"><b>StatisticsPage</b>period form, errors by type</div>
+          <div class="box"><b>FilesPage · SettingsPage · NotFound</b>catalog; switch + export</div>
+        </div>
+      </div>
+      <div class="arrow">
+        <div class="down">compose UI from</div>
+        <div class="down">call hooks / services</div>
+        <div class="up">read / write global state</div>
+      </div>
+      <div class="cols">
+        <div class="layer" style="--c: #0f766e; --bg: #f0fdfa">
+          <h2>③ Design kit <span>src/shared/ui</span></h2>
+          <div class="row">
+            <div class="box"><b>Inputs</b>Button · TextField · Select · Checkbox</div>
+            <div class="box">
+              <b>Data</b>DataTable · Pagination · StatusBadge · ProgressBar · StatTile · Sparkline
+            </div>
+          </div>
+          <div class="row" style="margin-top: 10px">
+            <div class="box">
+              <b>Feedback</b>Skeleton · ErrorState · EmptyState · ToastHost · ConfirmDialog · Spinner
+            </div>
+            <div class="box"><b>Layout</b>Card · PageHeader; CSS Modules + design tokens (light / dark)</div>
+          </div>
+        </div>
+        <div class="layer" style="--c: #b45309; --bg: #fffbeb">
+          <h2>④ Logic <span>src/features, src/shared/hooks, lib</span></h2>
+          <div class="row">
+            <div class="box"><b>useAsync · useInterval</b>loading / error / data, abort on leave</div>
+            <div class="box"><b>useLiveMonitoring</b>one EventSource → live atoms</div>
+          </div>
+          <div class="row" style="margin-top: 10px">
+            <div class="box"><b>sessionsQuery</b>filter, sort, paginate, URL ⇄ filter</div>
+            <div class="box"><b>validation · format · logger</b></div>
+          </div>
+        </div>
+        <div class="layer" style="--c: #be185d; --bg: #fdf2f8; flex: 0.8">
+          <h2>⑤ Global state <span>src/shared/state (Jotai)</span></h2>
+          <div class="row">
+            <div class="box"><b>auth</b>token + storage choice; signOutReason</div>
+            <div class="box"><b>live</b>snapshot, status, 60-s history</div>
+          </div>
+          <div class="row" style="margin-top: 10px">
+            <div class="box"><b>toasts</b>notifications queue</div>
+            <div class="box"><b>theme</b>light / dark</div>
+          </div>
+        </div>
+      </div>
+      <div class="arrow"><div class="down">all HTTP through</div></div>
+      <div class="layer" style="--c: #374151; --bg: #f9fafb">
+        <h2>⑥ API layer <span>src/shared/api, src/app/services.ts</span></h2>
+        <div class="row">
+          <div class="box">
+            <b>HttpClient</b>base URL, Bearer token, JSON, timeout, Problem Details → ApiError
+          </div>
+          <div class="box">
+            <b>Global error listener</b>401 → sign out + reason · 403/429/5xx/network → toast · 400/404 → page
+          </div>
+          <div class="box"><b>adminApi</b>one typed function per endpoint</div>
+          <div class="box"><b>types.ts</b>TypeScript models = OpenAPI schemas</div>
+        </div>
+      </div>
+      <div class="arrow">
+        <div class="down">HTTP /api/* (Vite proxy in development) · SSE /api/admin/monitoring/stream</div>
+      </div>
+      <div class="server"><b>File Streaming server</b> — REST API, docs/api/reference/openapi.yaml</div>
+    </div>
+  </body>
+</html>

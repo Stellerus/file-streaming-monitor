@@ -1,0 +1,12 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "format must be 'csv' or 'json'.",
+  "code": "validation_failed",
+  "errors": {
+    "format": [
+      "format must be 'csv' or 'json'."
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+# Spectral ruleset: npx @stoplight/spectral-cli lint docs/api/reference/openapi.yaml
+extends: ['spectral:oas']
+rules:
+  operation-description: off
+  # Every 4xx/5xx response must use Problem Details.
+  problem-details-for-errors:
+    description: Error responses must be application/problem+json
+    severity: error
+    given: $.paths.*.*.responses[?(@property >= '400' && @property < '600')]
+    then:
+      field: content
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required: ['application/problem+json']
+  # Properties in camelCase.
+  camel-case-properties:
+    description: Schema property names must be camelCase
+    severity: error
+    given: $.components.schemas.*.properties
+    then:
+      field: '@key'
+      function: casing
+      functionOptions:
+        type: camel
+  # Every operation has a tag and an example for each JSON response.
+  operation-tags-required:
+    severity: error
+    given: $.paths.*.*
+    then:
+      field: tags
+      function: truthy
+overrides:
+  # MonitoringSnapshot is the JSON in each `data:` line of the SSE stream. OpenAPI 3.0 cannot attach a schema to
+  # text/event-stream events, so it is named in the description (same exception as in .redocly.lint-ignore.yaml).
+  - files:
+      - 'docs/api/reference/openapi.yaml#/components/schemas/MonitoringSnapshot'
+    rules:
+      oas3-unused-component: 'off'

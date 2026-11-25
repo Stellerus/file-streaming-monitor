@@ -1,0 +1,7 @@
+flowchart TD
+    A1["A1 Catalog"] -->|tap video| A2["A2 File details"]
+    A2 -->|Play now| A5["A5 Player<br/>buffering indicator"]
+    A5 -->|first frame| PLAY["Playing<br/>seek = new Range request"]
+    A5 -->|network / HTTP error| PE["ErrorView<br/>message + Try again"]
+    PE -->|Try again| A5
+    PLAY -->|Back| A2

@@ -1,0 +1,17 @@
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant A as API (FileEndpoints)
+    participant S as SessionStore
+    participant F as Storage folder
+    C->>A: GET /api/files/archive.zip/content<br/>X-Transfer-Id: dl-1
+    A->>F: open file (name validated)
+    A->>S: start session #1 (active)
+    A-->>C: 200 OK, ETag "v1", X-Session-Id #1, body…
+    Note over C,A: network drops after 120 MB
+    A->>S: finish #1 → interrupted (bytesSent < bytesExpected)
+    C->>A: GET …/content<br/>Range: bytes=120000000-, If-Range: "v1"
+    A->>S: start session #2
+    A-->>C: 206 Partial Content<br/>Content-Range: bytes 120000000-299999999/300000000
+    A->>S: finish #2 → completed
+    Note over C: append → file complete

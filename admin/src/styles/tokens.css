@@ -1,0 +1,58 @@
+/* Design tokens of the UX specification. Contrast of text colours ≥ 4.5:1 on their backgrounds (WCAG 2.1 AA). */
+:root {
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f5f9;
+  --color-border: #cbd5e1;
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-primary: #1e40af;
+  --color-primary-hover: #1e3a8a;
+  --color-on-primary: #ffffff;
+  --color-focus: #1e40af;
+  --color-success: #15803d;
+  --color-success-bg: #dcfce7;
+  --color-warning: #b45309;
+  --color-warning-bg: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-bg: #fee2e2;
+  --color-info-bg: #dbeafe;
+
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --shadow-1: 0 1px 2px rgb(15 23 42 / 8%), 0 1px 3px rgb(15 23 42 / 6%);
+  --shadow-2: 0 8px 24px rgb(15 23 42 / 16%);
+  --font: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --sidebar-width: 232px;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --color-bg: #0b1220;
+  --color-surface: #111a2e;
+  --color-surface-2: #1a2540;
+  --color-border: #334155;
+  --color-text: #e2e8f0;
+  --color-text-muted: #a3b1c6;
+  --color-primary: #93c5fd;
+  --color-primary-hover: #bfdbfe;
+  --color-on-primary: #0b1f4d;
+  --color-focus: #93c5fd;
+  --color-success: #86efac;
+  --color-success-bg: #14361f;
+  --color-warning: #fcd34d;
+  --color-warning-bg: #3b2a07;
+  --color-danger: #fca5a5;
+  --color-danger-bg: #3f1111;
+  --color-info-bg: #172554;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 50%);
+  color-scheme: dark;
+}

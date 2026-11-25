@@ -1,0 +1,14 @@
+[
+  {
+    "name": "lecture-01.mp4",
+    "sizeBytes": 52428800,
+    "contentType": "video/mp4",
+    "modifiedAt": "2026-11-20T09:30:00+00:00"
+  },
+  {
+    "name": "syllabus.pdf",
+    "sizeBytes": 482113,
+    "contentType": "application/pdf",
+    "modifiedAt": "2026-11-18T14:05:12+00:00"
+  }
+]

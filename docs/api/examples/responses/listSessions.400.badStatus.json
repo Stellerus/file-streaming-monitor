@@ -1,0 +1,12 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "status must be one of: active, completed, interrupted, failed.",
+  "code": "validation_failed",
+  "errors": {
+    "status": [
+      "status must be one of: active, completed, interrupted, failed."
+    ]
+  }
+}

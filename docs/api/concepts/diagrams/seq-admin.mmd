@@ -1,0 +1,24 @@
+sequenceDiagram
+    autonumber
+    participant B as Admin SPA (browser)
+    participant P as Pipeline (rate limiter)
+    participant T as AdminTokenFilter
+    participant E as Admin endpoint
+    participant S as SessionStore
+    B->>P: GET /api/admin/sessions?limit=20&offset=0<br/>Authorization: Bearer token
+    alt more than 300 requests in the last minute
+        P-->>B: 429 Problem (rate_limited), Retry-After
+    else within the limit
+        P->>T: forward
+        alt token missing or wrong
+            T-->>B: 401 Problem (unauthorized), WWW-Authenticate: Bearer
+        else token valid
+            T->>E: forward
+            alt invalid query (limit=0)
+                E-->>B: 400 Problem (validation_failed), errors.limit
+            else valid
+                E->>S: filter, sort newest first, skip/take
+                E-->>B: 200 [Session…], X-Total-Count
+            end
+        end
+    end

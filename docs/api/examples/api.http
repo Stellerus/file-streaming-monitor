@@ -1,0 +1,101 @@
+### File Streaming Monitor API — runnable requests (VS Code REST Client / JetBrains HTTP client)
+@base = http://localhost:8080
+@token = paste-your-admin-token-here
+@file = lecture-01.mp4
+
+### Health
+GET {{base}}/health
+
+### Catalog
+GET {{base}}/api/files
+
+### File details
+GET {{base}}/api/files/{{file}}
+
+### Edge case: path traversal → 400 invalid_file_name
+GET {{base}}/api/files/..%2F.env/content
+
+### Edge case: missing file → 404 file_not_found
+GET {{base}}/api/files/does-not-exist.mp4
+
+### First KiB (206)
+GET {{base}}/api/files/{{file}}/content
+Range: bytes=0-1023
+X-Transfer-Id: http-demo-1
+
+### Resume from byte 1 048 576 (206); If-Range: use the ETag of the previous response
+GET {{base}}/api/files/{{file}}/content
+Range: bytes=1048576-
+X-Transfer-Id: http-demo-1
+
+### Last 512 bytes (206)
+GET {{base}}/api/files/{{file}}/content
+Range: bytes=-512
+
+### Edge case: range beyond the end → 416 + Content-Range: bytes */length
+GET {{base}}/api/files/{{file}}/content
+Range: bytes=999999999999-
+
+### Edge case: malformed range is ignored → 200 whole file
+GET {{base}}/api/files/{{file}}/content
+Range: bytes=abc
+
+### Edge case: no token → 401 unauthorized
+GET {{base}}/api/admin/stats
+
+### Sessions, page 1 (X-Total-Count in the response headers)
+GET {{base}}/api/admin/sessions?limit=20&offset=0
+Authorization: Bearer {{token}}
+
+### Failed sessions only, page 2
+GET {{base}}/api/admin/sessions?status=failed&limit=20&offset=20
+Authorization: Bearer {{token}}
+
+### Edge case: limit out of range → 400 validation_failed
+GET {{base}}/api/admin/sessions?limit=0
+Authorization: Bearer {{token}}
+
+### One session (use an X-Session-Id from a content response)
+GET {{base}}/api/admin/sessions/6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
+Authorization: Bearer {{token}}
+
+### Statistics for a period
+GET {{base}}/api/admin/stats?from=2026-11-24T00:00:00Z&to=2026-11-25T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Edge case: reversed period → 400 validation_failed (errors.from)
+GET {{base}}/api/admin/stats?from=2026-11-25T00:00:00Z&to=2026-11-24T00:00:00Z
+Authorization: Bearer {{token}}
+
+### Monitoring switch
+GET {{base}}/api/admin/monitoring
+Authorization: Bearer {{token}}
+
+### Turn monitoring off (baseline E-0) – idempotent
+PUT {{base}}/api/admin/monitoring
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "enabled": false }
+
+### Turn monitoring on again
+PUT {{base}}/api/admin/monitoring
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "enabled": true }
+
+### Edge case: body without enabled → 400 validation_failed
+PUT {{base}}/api/admin/monitoring
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+### Export as CSV
+GET {{base}}/api/admin/export/sessions?format=csv
+Authorization: Bearer {{token}}
+
+### Export as JSON
+GET {{base}}/api/admin/export/sessions?format=json
+Authorization: Bearer {{token}}

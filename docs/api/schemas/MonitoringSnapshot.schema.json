@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "MonitoringSnapshot.schema.json",
+  "title": "MonitoringSnapshot",
+  "x-api-version": "1.1.0",
+  "type": "object",
+  "description": "Payload of every `snapshot` event of the live stream.",
+  "required": [
+    "generatedAt",
+    "activeSessions",
+    "totalBytesPerSecond",
+    "transfers"
+  ],
+  "properties": {
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "activeSessions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "totalBytesPerSecond": {
+      "type": "number",
+      "minimum": 0
+    },
+    "transfers": {
+      "type": "array",
+      "description": "Active sessions, oldest first.",
+      "items": {
+        "$ref": "Session.schema.json"
+      }
+    }
+  }
+}

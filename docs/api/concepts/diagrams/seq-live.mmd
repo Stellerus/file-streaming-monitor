@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant B as Browser (EventSource)
+    participant A as API
+    participant L as LiveFeed
+    participant M as MetricsTicker
+    B->>A: GET /api/admin/monitoring/stream?access_token=…
+    A->>L: subscribe
+    A-->>B: event: snapshot (immediately)
+    loop every 1 s
+        M->>M: sample speed of active sessions
+        M->>L: publish snapshot
+        L-->>A: newest snapshot (old ones dropped for slow clients)
+        A-->>B: event: snapshot
+    end
+    Note over B,A: connection lost → EventSource reconnects,<br/>first event is a full snapshot again

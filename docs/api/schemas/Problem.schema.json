@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "Problem.schema.json",
+  "title": "Problem",
+  "x-api-version": "1.1.0",
+  "type": "object",
+  "description": "Error in the Problem Details format (RFC 9457).",
+  "required": [
+    "type",
+    "title",
+    "status"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "URI reference identifying the problem type."
+    },
+    "title": {
+      "type": "string",
+      "description": "Short human-readable summary."
+    },
+    "status": {
+      "type": "integer",
+      "description": "HTTP status code."
+    },
+    "detail": {
+      "type": "string",
+      "description": "Explanation of this occurrence."
+    },
+    "code": {
+      "$ref": "ErrorCode.schema.json"
+    },
+    "errors": {
+      "type": "object",
+      "description": "Validation messages per field (only for `validation_failed`).",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "traceId": {
+      "type": "string",
+      "description": "Request trace id added by the server for log correlation."
+    }
+  }
+}

@@ -1,0 +1,19 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+.gradle/
+build/
+local.properties
+node_modules/
+dist/
+data/files/*
+!data/files/.gitkeep
+data/db/
+experiments/results/
+.env
+
+# Personal working notes of the author (kept locally, not part of the project documentation)
+docs/TODO.md
+docs/PLAN.md

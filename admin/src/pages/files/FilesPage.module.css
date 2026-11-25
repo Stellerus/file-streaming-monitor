@@ -1,0 +1,17 @@
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) minmax(160px, 1fr);
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.name {
+  font-weight: 600;
+  word-break: break-all;
+}
+
+@media (max-width: 560px) {
+  .toolbar {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "Stats.schema.json",
+  "title": "Stats",
+  "x-api-version": "1.1.0",
+  "type": "object",
+  "required": [
+    "generatedAt",
+    "from",
+    "to",
+    "activeSessions",
+    "totalBytesPerSecond",
+    "sessionsTotal",
+    "completed",
+    "interrupted",
+    "failed",
+    "errorRate",
+    "bytesSentTotal",
+    "errorsByType"
+  ],
+  "properties": {
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "to": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "activeSessions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "totalBytesPerSecond": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Sum of the current speeds of active sessions."
+    },
+    "sessionsTotal": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "completed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "interrupted": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "failed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "errorRate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "failed / (sessionsTotal − activeSessions), rounded to 4 decimals."
+    },
+    "bytesSentTotal": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0
+    },
+    "errorsByType": {
+      "type": "object",
+      "description": "Number of failed sessions per error code.",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "Health.schema.json",
+  "title": "Health",
+  "x-api-version": "1.1.0",
+  "type": "object",
+  "required": [
+    "status"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok"
+      ],
+      "description": "Always `ok` when the server answers."
+    }
+  }
+}

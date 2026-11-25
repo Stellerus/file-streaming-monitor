@@ -1,0 +1,17 @@
+flowchart TB
+    subgraph Pipeline["ASP.NET Core request pipeline"]
+        EH["Exception handler +<br/>status code pages<br/>(Problem Details)"] --> RL["Rate limiter<br/>(admin policy)"] --> RT["Routing"]
+    end
+    RT --> PUB["Public endpoints<br/>FileEndpoints"]
+    RT --> ADM["Admin endpoints<br/>AdminEndpoints"]
+    RT --> DOC["Documentation<br/>/openapi.yaml · /swagger · /docs"]
+    ADM --> F["AdminTokenFilter<br/>(Bearer / access_token)"]
+    PUB --> FC["FileCatalog<br/>(name validation, MIME)"]
+    PUB --> CS["CountingStream<br/>(bytes per session)"]
+    PUB --> SS["SessionStore"]
+    F --> SS
+    F --> MS["MonitoringState<br/>(on/off for E-0)"]
+    F --> LF["LiveFeed<br/>(SSE subscribers)"]
+    MT["MetricsTicker<br/>(every 1 s)"] --> SS
+    MT --> LF
+    DOC --> SPEC[("docs/api/reference/<br/>openapi.yaml")]

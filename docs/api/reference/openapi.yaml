@@ -1,0 +1,1207 @@
+openapi: 3.0.3
+info:
+  title: File Streaming Monitor API
+  version: 1.1.0
+  description: |
+    REST API of the diploma project *Analysis of File Streaming Performance and Real-Time Monitoring
+    in Client-Server Systems*.
+
+    The server delivers files over HTTP with byte-range support (pause, resume, video seeking),
+    records every delivery as a **transfer session** and publishes live metrics to administrators.
+
+    * **Public endpoints** (`/health`, `/api/files…`) need no authentication and are not rate limited.
+    * **Administrator endpoints** (`/api/admin/…`) need the administrator token
+      (`Authorization: Bearer <token>`) and are limited to 300 requests per minute per client IP.
+    * Every error is returned as [Problem Details](https://www.rfc-editor.org/rfc/rfc9457)
+      (`application/problem+json`) with a stable machine-readable `code`.
+    * Lists of sessions use offset pagination (`limit`, `offset`, header `X-Total-Count`).
+
+    Documentation set (folder `docs/api` of the repository): Getting Started, authentication, errors,
+    pagination and rate limits, versioning and changelog, architecture overview, two step-by-step tutorials,
+    runnable examples and JSON Schemas of the data models.
+  contact:
+    name: Yaraslau Piatrovich
+  license:
+    name: All rights reserved (diploma project; no license for reuse is granted)
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose stack
+tags:
+  - name: Health
+    description: Liveness check used by Docker and monitoring.
+  - name: Files
+    description: File catalog and file delivery with HTTP range requests.
+  - name: Sessions
+    description: Recorded transfer sessions (administrator).
+  - name: Statistics
+    description: Aggregated load and error statistics (administrator).
+  - name: Monitoring
+    description: Live metrics stream and the monitoring switch (administrator).
+  - name: Export
+    description: Export of collected metrics for analysis (researcher).
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      security: []
+      summary: Health check
+      description: Answers 200 while the server is running. Used by Docker and by clients to test a server address.
+      responses:
+        '200':
+          description: The server is running.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                ok:
+                  value:
+                    status: ok
+
+  /api/files:
+    get:
+      tags: [Files]
+      operationId: listFiles
+      security: []
+      summary: List the files in the catalog
+      description: |
+        Returns every visible file of the storage folder, sorted by name (case-insensitive).
+        Hidden files (names starting with a dot) are not listed.
+      responses:
+        '200':
+          description: The catalog. An empty array when the storage folder has no files.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FileItem'
+              examples:
+                twoFiles:
+                  summary: Catalog with a video and a PDF
+                  value:
+                    - name: lecture-01.mp4
+                      sizeBytes: 52428800
+                      contentType: video/mp4
+                      modifiedAt: '2026-11-20T09:30:00+00:00'
+                    - name: syllabus.pdf
+                      sizeBytes: 482113
+                      contentType: application/pdf
+                      modifiedAt: '2026-11-18T14:05:12+00:00'
+                empty:
+                  summary: Empty catalog
+                  value: []
+
+  /api/files/{name}:
+    get:
+      tags: [Files]
+      operationId: getFile
+      security: []
+      summary: Get the details of one file
+      description: |
+        Returns the size, media type and last change time of one file, so a client can show them
+        before a download starts (US-1.2). The name is the file name exactly as listed by `GET /api/files`.
+      parameters:
+        - $ref: '#/components/parameters/FileName'
+      responses:
+        '200':
+          description: File details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileItem'
+              examples:
+                video:
+                  value:
+                    name: lecture-01.mp4
+                    sizeBytes: 52428800
+                    contentType: video/mp4
+                    modifiedAt: '2026-11-20T09:30:00+00:00'
+        '400':
+          $ref: '#/components/responses/InvalidFileName'
+        '404':
+          $ref: '#/components/responses/FileNotFound'
+
+  /api/files/{name}/content:
+    get:
+      tags: [Files]
+      operationId: getFileContent
+      security: []
+      summary: Download a file or a byte range of it
+      description: |
+        Delivers the file body. Supports a single HTTP byte range (RFC 9110, section 14):
+
+        | Request `Range` header | Result |
+        |---|---|
+        | none | `200`, whole file |
+        | `bytes=0-1023` | `206`, bytes 0–1023 |
+        | `bytes=1048576-` | `206`, from byte 1 048 576 to the end (resume) |
+        | `bytes=-512` | `206`, last 512 bytes |
+        | start beyond the end of the file | `416`, `Content-Range: bytes */<length>` |
+        | malformed or several ranges | ignored, `200` with the whole file |
+
+        While monitoring is on, every call is recorded as a transfer session; its id is returned in
+        `X-Session-Id`. Send the same `X-Transfer-Id` on every request of one logical download
+        (first request and all resumes) to group them in the statistics.
+
+        `If-Range` with the returned `ETag` makes a resume safe: if the file has changed, the server
+        answers `200` with the new whole file instead of a range of the old one.
+      parameters:
+        - $ref: '#/components/parameters/FileName'
+        - name: download
+          in: query
+          required: false
+          description: '`true` adds `Content-Disposition: attachment` so that a browser saves the file instead of playing it.'
+          schema:
+            type: boolean
+          example: true
+        - name: Range
+          in: header
+          required: false
+          description: Byte range to deliver.
+          schema:
+            type: string
+          examples:
+            firstKiB:
+              summary: First 1 KiB
+              value: bytes=0-1023
+            resume:
+              summary: Resume from byte 1 048 576
+              value: bytes=1048576-
+            tail:
+              summary: Last 512 bytes
+              value: bytes=-512
+        - name: If-Range
+          in: header
+          required: false
+          description: ETag from an earlier response. The range is honoured only if the file is unchanged.
+          schema:
+            type: string
+          example: '"3200000-8dd0a1b2c3d4e5f"'
+        - $ref: '#/components/parameters/ClientId'
+        - $ref: '#/components/parameters/TransferId'
+      responses:
+        '200':
+          description: The whole file.
+          headers:
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            Content-Length:
+              $ref: '#/components/headers/ContentLength'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Last-Modified:
+              $ref: '#/components/headers/LastModified'
+            X-Session-Id:
+              $ref: '#/components/headers/SessionId'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+              example: (binary file content)
+        '206':
+          description: The requested byte range.
+          headers:
+            Content-Range:
+              description: The delivered range and the total length.
+              schema:
+                type: string
+              example: bytes 1048576-52428799/52428800
+            Content-Length:
+              $ref: '#/components/headers/ContentLength'
+            Accept-Ranges:
+              $ref: '#/components/headers/AcceptRanges'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Session-Id:
+              $ref: '#/components/headers/SessionId'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+              example: (binary range content)
+        '400':
+          $ref: '#/components/responses/InvalidFileName'
+        '404':
+          $ref: '#/components/responses/FileNotFound'
+        '416':
+          description: The range starts beyond the end of the file. The session is recorded as failed with code `range_not_satisfiable`.
+          headers:
+            Content-Range:
+              description: '`bytes */<total length>`'
+              schema:
+                type: string
+              example: bytes */52428800
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                rangeNotSatisfiable:
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.17
+                    title: Range not satisfiable
+                    status: 416
+                    detail: The requested range starts at or after the end of 'lecture-01.mp4', which has 52428800 bytes.
+                    code: range_not_satisfiable
+
+  /api/admin/sessions:
+    get:
+      tags: [Sessions]
+      operationId: listSessions
+      summary: List transfer sessions
+      description: Newest first. A session is one HTTP delivery (a whole file or one range).
+      security:
+        - adminToken: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Return only sessions with this status.
+          schema:
+            $ref: '#/components/schemas/SessionStatus'
+          example: completed
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of sessions to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+          example: 20
+        - name: offset
+          in: query
+          required: false
+          description: Number of sessions to skip (offset pagination). Use `offset = page × limit`.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          example: 40
+      responses:
+        '200':
+          description: Sessions, newest first.
+          headers:
+            X-Total-Count:
+              description: Number of sessions that match the filter (all pages).
+              schema:
+                type: integer
+              example: 137
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+              examples:
+                twoSessions:
+                  $ref: '#/components/examples/SessionList'
+        '400':
+          $ref: '#/components/responses/ValidationFailedSessions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/admin/sessions/{id}:
+    get:
+      tags: [Sessions]
+      operationId: getSession
+      summary: Get one transfer session
+      description: |
+        Returns one session with its current byte counts. While the session is `active`, the counts and
+        `currentBytesPerSecond` change on every call; after it ends, the record no longer changes.
+      security:
+        - adminToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Session id from `X-Session-Id` or from the session list.
+          schema:
+            type: string
+            format: uuid
+          example: 6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              examples:
+                active:
+                  $ref: '#/components/examples/ActiveSession'
+                completed:
+                  $ref: '#/components/examples/CompletedSession'
+                interrupted:
+                  $ref: '#/components/examples/InterruptedSession'
+                failed:
+                  $ref: '#/components/examples/FailedSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '404':
+          description: There is no session with this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                sessionNotFound:
+                  value:
+                    type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                    title: Session not found
+                    status: 404
+                    detail: There is no transfer session with id '6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f'.
+                    code: session_not_found
+
+  /api/admin/stats:
+    get:
+      tags: [Statistics]
+      operationId: getStats
+      summary: Get load and error statistics
+      description: |
+        Counts sessions that started in the period `[from, to)`; without `from` and `to` all sessions are counted.
+        `errorRate` = failed / finished sessions (active sessions are excluded; interrupted sessions are
+        pauses, cancels or network drops and are not errors).
+      security:
+        - adminToken: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Start of the period (inclusive), ISO 8601.
+          schema:
+            type: string
+            format: date-time
+          example: '2026-11-24T00:00:00Z'
+        - name: to
+          in: query
+          required: false
+          description: End of the period (exclusive), ISO 8601. Must be later than `from`.
+          schema:
+            type: string
+            format: date-time
+          example: '2026-11-25T00:00:00Z'
+      responses:
+        '200':
+          description: Statistics for the period.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+              examples:
+                day:
+                  value:
+                    generatedAt: '2026-11-24T12:00:00+00:00'
+                    from: '2026-11-24T00:00:00+00:00'
+                    to: '2026-11-25T00:00:00+00:00'
+                    activeSessions: 2
+                    totalBytesPerSecond: 3145728.0
+                    sessionsTotal: 30
+                    completed: 17
+                    interrupted: 8
+                    failed: 3
+                    errorRate: 0.1071
+                    bytesSentTotal: 734003200
+                    errorsByType:
+                      file_not_found: 2
+                      range_not_satisfiable: 1
+        '400':
+          $ref: '#/components/responses/ValidationFailedPeriod'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/admin/monitoring:
+    get:
+      tags: [Monitoring]
+      operationId: getMonitoring
+      summary: Get the monitoring switch
+      description: |
+        Returns whether transfer sessions are recorded. Switching monitoring off gives the baseline
+        experiment E-0 (a plain download without monitoring). The admin web app also calls this endpoint
+        to check a token at sign-in.
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: Current state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSettings'
+              examples:
+                enabled:
+                  value:
+                    enabled: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    put:
+      tags: [Monitoring]
+      operationId: setMonitoring
+      summary: Turn session monitoring on or off
+      description: |
+        With monitoring off the server delivers files without recording sessions. This is the plain-HTTP
+        baseline of experiment E-0, used to measure the overhead of monitoring (NFR-04 ≤ 5 %).
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonitoringSettingsUpdate'
+            examples:
+              turnOff:
+                summary: Baseline run without monitoring
+                value:
+                  enabled: false
+              turnOn:
+                summary: Normal operation
+                value:
+                  enabled: true
+      responses:
+        '200':
+          description: The new state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSettings'
+              examples:
+                disabled:
+                  value:
+                    enabled: false
+        '400':
+          $ref: '#/components/responses/ValidationFailedMonitoring'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/admin/monitoring/stream:
+    get:
+      tags: [Monitoring]
+      operationId: streamMonitoring
+      summary: Live metrics stream (Server-Sent Events)
+      description: |
+        Keeps the connection open and sends one `snapshot` event at once and then one per second
+        (NFR-06: refresh interval ≤ 1 s). Each `data` line is a `MonitoringSnapshot` JSON object.
+
+        A browser `EventSource` cannot set headers, so this endpoint also accepts the token as the
+        query parameter `access_token`.
+      security:
+        - adminToken: []
+        - adminTokenQuery: []
+      responses:
+        '200':
+          description: Event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: 'Events of the form `event: snapshot` / `data: <MonitoringSnapshot JSON>` separated by a blank line.'
+              example: |
+                event: snapshot
+                data: {"generatedAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f","fileName":"lecture-01.mp4","clientId":"android-7f3a","transferId":"dl-42","status":"active","statusCode":null,"errorCode":null,"rangeStart":null,"rangeEnd":null,"bytesExpected":52428800,"bytesSent":15728640,"startedAt":"2026-11-24T11:59:54+00:00","endedAt":null,"durationMs":7000,"averageBytesPerSecond":2246948.6,"currentBytesPerSecond":2097152.0}]}
+
+                event: snapshot
+                data: {"generatedAt":"2026-11-24T12:00:02+00:00","activeSessions":0,"totalBytesPerSecond":0.0,"transfers":[]}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/admin/export/sessions:
+    get:
+      tags: [Export]
+      operationId: exportSessions
+      summary: Export all sessions as CSV or JSON
+      description: |
+        Returns every recorded session, oldest first, as a file download
+        (`Content-Disposition: attachment; filename=sessions-<yyyyMMdd-HHmmss>.<csv|json>`).
+        CSV uses a comma separator, CRLF line ends, RFC 4180 quoting and invariant number format.
+      security:
+        - adminToken: []
+      parameters:
+        - name: format
+          in: query
+          required: false
+          description: Output format.
+          schema:
+            type: string
+            enum: [csv, json]
+            default: csv
+          example: csv
+      responses:
+        '200':
+          description: The export file.
+          headers:
+            Content-Disposition:
+              description: Suggested file name.
+              schema:
+                type: string
+              example: attachment; filename=sessions-20261124-120000.csv
+          content:
+            text/csv:
+              schema:
+                type: string
+              example: |
+                id,transferId,clientId,fileName,status,statusCode,errorCode,rangeStart,rangeEnd,bytesExpected,bytesSent,startedAt,endedAt,durationMs,averageBytesPerSecond
+                6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f,dl-42,android-7f3a,lecture-01.mp4,completed,200,,,,52428800,52428800,2026-11-24T11:59:54.0000000+00:00,2026-11-24T12:00:19.0000000+00:00,25000,2097152.0
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+              examples:
+                sessions:
+                  $ref: '#/components/examples/SessionList'
+        '400':
+          $ref: '#/components/responses/ValidationFailedFormat'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  securitySchemes:
+    adminToken:
+      type: http
+      scheme: bearer
+      description: |
+        Administrator token from the server configuration (`Admin__Token` environment variable,
+        `ADMIN_TOKEN` in `.env` for Docker Compose). If it is not set, the server generates a token at
+        start-up and writes it to the log.
+    adminTokenQuery:
+      type: apiKey
+      in: query
+      name: access_token
+      description: The same token as a query parameter. Accepted by the administrator endpoints for clients that cannot send headers (browser EventSource).
+
+  parameters:
+    FileName:
+      name: name
+      in: path
+      required: true
+      description: File name as returned by the catalog. Must not contain `/`, `\`, `..` or start with a dot; URL-encode spaces.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+      example: lecture-01.mp4
+    ClientId:
+      name: X-Client-Id
+      in: header
+      required: false
+      description: Free identifier of the client installation (up to 64 characters), stored with the session.
+      schema:
+        type: string
+        maxLength: 64
+      example: android-7f3a
+    TransferId:
+      name: X-Transfer-Id
+      in: header
+      required: false
+      description: Identifier of one logical download; repeat it on every resume request (up to 64 characters).
+      schema:
+        type: string
+        maxLength: 64
+      example: dl-42
+
+  headers:
+    AcceptRanges:
+      description: Always `bytes`; the endpoint supports range requests.
+      schema:
+        type: string
+      example: bytes
+    ContentLength:
+      description: Length of the delivered body in bytes.
+      schema:
+        type: integer
+        format: int64
+      example: 52428800
+    ETag:
+      description: Version tag of the file; send it back in `If-Range` when resuming.
+      schema:
+        type: string
+      example: '"3200000-8dd0a1b2c3d4e5f"'
+    LastModified:
+      description: Last modification time of the file.
+      schema:
+        type: string
+      example: Fri, 20 Nov 2026 09:30:00 GMT
+    SessionId:
+      description: Id of the transfer session recorded for this request. Absent while monitoring is off.
+      schema:
+        type: string
+        format: uuid
+      example: 6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
+
+  responses:
+    InvalidFileName:
+      description: The file name is not a plain file name (path traversal attempt, hidden file, empty name).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            invalidFileName:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: Invalid file name
+                status: 400
+                detail: The file name must be a plain name without path separators, '..' or a leading dot.
+                code: invalid_file_name
+    FileNotFound:
+      description: No file with this name in the catalog.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            fileNotFound:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.5
+                title: File not found
+                status: 404
+                detail: There is no file named 'lecture-99.mp4' in the catalog.
+                code: file_not_found
+    Unauthorized:
+      description: "The administrator token is missing or wrong. The response has `WWW-Authenticate: Bearer`."
+      headers:
+        WWW-Authenticate:
+          description: Authentication scheme to use.
+          schema:
+            type: string
+          example: Bearer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            unauthorized:
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.2
+                title: Unauthorized
+                status: 401
+                detail: "A valid administrator token is required: send 'Authorization: Bearer <token>'."
+                code: unauthorized
+    TooManyRequests:
+      description: The administrator rate limit (300 requests per minute per client IP) is used up. Wait for `Retry-After` seconds.
+      headers:
+        Retry-After:
+          description: Seconds until the next request is accepted.
+          schema:
+            type: integer
+          example: 42
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            rateLimited:
+              value:
+                type: https://tools.ietf.org/html/rfc6585#section-4
+                title: Too many requests
+                status: 429
+                detail: The administrator API allows a limited number of requests per minute. Retry after 42 s.
+                code: rate_limited
+    ValidationFailedSessions:
+      description: "A query parameter is invalid; `errors` names it."
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            badLimit:
+              summary: limit out of range
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: Validation failed
+                status: 400
+                detail: "limit must be between 1 and 1000."
+                code: validation_failed
+                errors:
+                  limit:
+                    - "limit must be between 1 and 1000."
+            badOffset:
+              summary: negative offset
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: Validation failed
+                status: 400
+                detail: "offset must be 0 or greater."
+                code: validation_failed
+                errors:
+                  offset:
+                    - "offset must be 0 or greater."
+            badStatus:
+              summary: unknown status
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: Validation failed
+                status: 400
+                detail: "status must be one of: active, completed, interrupted, failed."
+                code: validation_failed
+                errors:
+                  status:
+                    - "status must be one of: active, completed, interrupted, failed."
+    ValidationFailedPeriod:
+      description: "The period is invalid: `from` is not earlier than `to`. A value that is not an ISO 8601 date-time is rejected by the framework with 400 and no `code`."
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            reversedPeriod:
+              summary: from after to
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: Validation failed
+                status: 400
+                detail: "from must be earlier than to."
+                code: validation_failed
+                errors:
+                  from:
+                    - "from must be earlier than to."
+    ValidationFailedMonitoring:
+      description: "The body has no `enabled` value (or it is null). A body that is not JSON is rejected by the framework with 400 and no `code`."
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            missingEnabled:
+              summary: Body without enabled
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: Validation failed
+                status: 400
+                detail: "enabled is required and must be true or false."
+                code: validation_failed
+                errors:
+                  enabled:
+                    - "enabled is required and must be true or false."
+    ValidationFailedFormat:
+      description: "Unsupported export format."
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            badFormat:
+              summary: format=xml
+              value:
+                type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+                title: Validation failed
+                status: 400
+                detail: "format must be 'csv' or 'json'."
+                code: validation_failed
+                errors:
+                  format:
+                    - "format must be 'csv' or 'json'."
+  examples:
+    SessionList:
+      summary: An active and a completed session
+      value:
+        - id: 0b7e5a1c-2d3f-4e5a-9b8c-7d6e5f4a3b2c
+          fileName: archive-2gb.zip
+          clientId: android-7f3a
+          transferId: dl-43
+          status: active
+          statusCode: null
+          errorCode: null
+          rangeStart: null
+          rangeEnd: null
+          bytesExpected: 2147483648
+          bytesSent: 314572800
+          startedAt: '2026-11-24T11:58:00+00:00'
+          endedAt: null
+          durationMs: 120000
+          averageBytesPerSecond: 2621440.0
+          currentBytesPerSecond: 2490368.0
+        - id: 6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
+          fileName: lecture-01.mp4
+          clientId: android-7f3a
+          transferId: dl-42
+          status: completed
+          statusCode: 200
+          errorCode: null
+          rangeStart: null
+          rangeEnd: null
+          bytesExpected: 52428800
+          bytesSent: 52428800
+          startedAt: '2026-11-24T11:59:54+00:00'
+          endedAt: '2026-11-24T12:00:19+00:00'
+          durationMs: 25000
+          averageBytesPerSecond: 2097152.0
+          currentBytesPerSecond: 0
+    ActiveSession:
+      summary: Download in progress
+      value:
+        id: 0b7e5a1c-2d3f-4e5a-9b8c-7d6e5f4a3b2c
+        fileName: archive-2gb.zip
+        clientId: android-7f3a
+        transferId: dl-43
+        status: active
+        statusCode: null
+        errorCode: null
+        rangeStart: null
+        rangeEnd: null
+        bytesExpected: 2147483648
+        bytesSent: 314572800
+        startedAt: '2026-11-24T11:58:00+00:00'
+        endedAt: null
+        durationMs: 120000
+        averageBytesPerSecond: 2621440.0
+        currentBytesPerSecond: 2490368.0
+    CompletedSession:
+      summary: Whole file delivered
+      value:
+        id: 6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
+        fileName: lecture-01.mp4
+        clientId: android-7f3a
+        transferId: dl-42
+        status: completed
+        statusCode: 200
+        errorCode: null
+        rangeStart: null
+        rangeEnd: null
+        bytesExpected: 52428800
+        bytesSent: 52428800
+        startedAt: '2026-11-24T11:59:54+00:00'
+        endedAt: '2026-11-24T12:00:19+00:00'
+        durationMs: 25000
+        averageBytesPerSecond: 2097152.0
+        currentBytesPerSecond: 0
+    InterruptedSession:
+      summary: Client stopped reading (pause, cancel or network drop)
+      value:
+        id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+        fileName: lecture-01.mp4
+        clientId: android-7f3a
+        transferId: dl-42
+        status: interrupted
+        statusCode: 206
+        errorCode: null
+        rangeStart: 1048576
+        rangeEnd: 52428799
+        bytesExpected: 51380224
+        bytesSent: 20971520
+        startedAt: '2026-11-24T11:50:00+00:00'
+        endedAt: '2026-11-24T11:50:10+00:00'
+        durationMs: 10000
+        averageBytesPerSecond: 2097152.0
+        currentBytesPerSecond: 0
+    FailedSession:
+      summary: Request for a file that does not exist
+      value:
+        id: 1d2c3b4a-5f6e-4d7c-9b8a-0f1e2d3c4b5a
+        fileName: lecture-99.mp4
+        clientId: android-7f3a
+        transferId: null
+        status: failed
+        statusCode: 404
+        errorCode: file_not_found
+        rangeStart: null
+        rangeEnd: null
+        bytesExpected: 0
+        bytesSent: 0
+        startedAt: '2026-11-24T11:45:00+00:00'
+        endedAt: '2026-11-24T11:45:00+00:00'
+        durationMs: 0
+        averageBytesPerSecond: 0
+        currentBytesPerSecond: 0
+
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+          description: Always `ok` when the server answers.
+
+    FileItem:
+      type: object
+      description: One file of the catalog.
+      required: [name, sizeBytes, contentType, modifiedAt]
+      properties:
+        name:
+          type: string
+          description: File name; use it in `/api/files/{name}` and `/api/files/{name}/content`.
+          example: lecture-01.mp4
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Size in bytes.
+          example: 52428800
+        contentType:
+          type: string
+          description: MIME type derived from the file extension; `application/octet-stream` when unknown.
+          example: video/mp4
+        modifiedAt:
+          type: string
+          format: date-time
+          description: Last modification time (UTC).
+          example: '2026-11-20T09:30:00+00:00'
+
+    SessionStatus:
+      type: string
+      description: |
+        * `active` – data is being sent.
+        * `completed` – every expected byte was sent.
+        * `interrupted` – the client stopped reading before the end (pause, cancel, network drop). Not an error.
+        * `failed` – the request could not be served (`errorCode` says why).
+      enum: [active, completed, interrupted, failed]
+
+    ErrorCode:
+      type: string
+      description: |
+        Machine-readable reason of a failed session or an error response.
+
+        | Code | HTTP | Meaning |
+        |---|---|---|
+        | `invalid_file_name` | 400 | Name with a path separator, `..`, a leading dot or empty |
+        | `file_not_found` | 404 | No such file in the catalog |
+        | `range_not_satisfiable` | 416 | Range starts beyond the end of the file |
+        | `server_error` | 500 | Unexpected server failure |
+        | `unauthorized` | 401 | Administrator token missing or wrong |
+        | `session_not_found` | 404 | No session with this id |
+        | `validation_failed` | 400 | Invalid query parameter or body |
+        | `rate_limited` | 429 | Administrator rate limit used up |
+      enum:
+        - invalid_file_name
+        - file_not_found
+        - range_not_satisfiable
+        - server_error
+        - unauthorized
+        - session_not_found
+        - validation_failed
+        - rate_limited
+
+    Session:
+      type: object
+      description: One HTTP delivery of a file (a whole file or one byte range) with its metrics.
+      required:
+        - id
+        - fileName
+        - clientId
+        - transferId
+        - status
+        - statusCode
+        - errorCode
+        - rangeStart
+        - rangeEnd
+        - bytesExpected
+        - bytesSent
+        - startedAt
+        - endedAt
+        - durationMs
+        - averageBytesPerSecond
+        - currentBytesPerSecond
+      properties:
+        id:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        clientId:
+          type: string
+          nullable: true
+          description: Value of `X-Client-Id`, if sent.
+        transferId:
+          type: string
+          nullable: true
+          description: Value of `X-Transfer-Id`, if sent.
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        statusCode:
+          type: integer
+          nullable: true
+          description: HTTP status of the response; `null` while active.
+        errorCode:
+          type: string
+          nullable: true
+          description: Set only for `failed` sessions; one of the `ErrorCode` values (`invalid_file_name`, `file_not_found`, `range_not_satisfiable`, `server_error`).
+        rangeStart:
+          type: integer
+          format: int64
+          nullable: true
+          description: First byte of the delivered range; `null` for a whole-file response.
+        rangeEnd:
+          type: integer
+          format: int64
+          nullable: true
+          description: Last byte of the delivered range (inclusive).
+        bytesExpected:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Body length the server set out to send.
+        bytesSent:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes handed to the response so far.
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+        durationMs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Time from start to end (or to now while active).
+        averageBytesPerSecond:
+          type: number
+          minimum: 0
+          description: bytesSent / duration.
+        currentBytesPerSecond:
+          type: number
+          minimum: 0
+          description: Speed over the last second; `0` when not active.
+
+    Stats:
+      type: object
+      required:
+        - generatedAt
+        - from
+        - to
+        - activeSessions
+        - totalBytesPerSecond
+        - sessionsTotal
+        - completed
+        - interrupted
+        - failed
+        - errorRate
+        - bytesSentTotal
+        - errorsByType
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        from:
+          type: string
+          format: date-time
+          nullable: true
+        to:
+          type: string
+          format: date-time
+          nullable: true
+        activeSessions:
+          type: integer
+          minimum: 0
+        totalBytesPerSecond:
+          type: number
+          minimum: 0
+          description: Sum of the current speeds of active sessions.
+        sessionsTotal:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        interrupted:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        errorRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: failed / (sessionsTotal − activeSessions), rounded to 4 decimals.
+        bytesSentTotal:
+          type: integer
+          format: int64
+          minimum: 0
+        errorsByType:
+          type: object
+          description: Number of failed sessions per error code.
+          additionalProperties:
+            type: integer
+            minimum: 1
+
+    MonitoringSnapshot:
+      type: object
+      description: Payload of every `snapshot` event of the live stream.
+      required: [generatedAt, activeSessions, totalBytesPerSecond, transfers]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        activeSessions:
+          type: integer
+          minimum: 0
+        totalBytesPerSecond:
+          type: number
+          minimum: 0
+        transfers:
+          type: array
+          description: Active sessions, oldest first.
+          items:
+            $ref: '#/components/schemas/Session'
+
+    MonitoringSettings:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: '`true` – sessions are recorded; `false` – plain delivery (baseline E-0).'
+
+    MonitoringSettingsUpdate:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+
+    Problem:
+      type: object
+      description: Error in the Problem Details format (RFC 9457).
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: URI reference identifying the problem type.
+        title:
+          type: string
+          description: Short human-readable summary.
+        status:
+          type: integer
+          description: HTTP status code.
+        detail:
+          type: string
+          description: Explanation of this occurrence.
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        errors:
+          type: object
+          description: Validation messages per field (only for `validation_failed`).
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        traceId:
+          type: string
+          description: Request trace id added by the server for log correlation.

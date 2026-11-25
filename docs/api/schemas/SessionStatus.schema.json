@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "SessionStatus.schema.json",
+  "title": "SessionStatus",
+  "x-api-version": "1.1.0",
+  "type": "string",
+  "description": "* `active` – data is being sent.\n* `completed` – every expected byte was sent.\n* `interrupted` – the client stopped reading before the end (pause, cancel, network drop). Not an error.\n* `failed` – the request could not be served (`errorCode` says why).\n",
+  "enum": [
+    "active",
+    "completed",
+    "interrupted",
+    "failed"
+  ]
+}

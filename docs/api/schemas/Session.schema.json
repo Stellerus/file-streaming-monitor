@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "Session.schema.json",
+  "title": "Session",
+  "x-api-version": "1.1.0",
+  "type": "object",
+  "description": "One HTTP delivery of a file (a whole file or one byte range) with its metrics.",
+  "required": [
+    "id",
+    "fileName",
+    "clientId",
+    "transferId",
+    "status",
+    "statusCode",
+    "errorCode",
+    "rangeStart",
+    "rangeEnd",
+    "bytesExpected",
+    "bytesSent",
+    "startedAt",
+    "endedAt",
+    "durationMs",
+    "averageBytesPerSecond",
+    "currentBytesPerSecond"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "fileName": {
+      "type": "string"
+    },
+    "clientId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Value of `X-Client-Id`, if sent."
+    },
+    "transferId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Value of `X-Transfer-Id`, if sent."
+    },
+    "status": {
+      "$ref": "SessionStatus.schema.json"
+    },
+    "statusCode": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "description": "HTTP status of the response; `null` while active."
+    },
+    "errorCode": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Set only for `failed` sessions; one of the `ErrorCode` values (`invalid_file_name`, `file_not_found`, `range_not_satisfiable`, `server_error`)."
+    },
+    "rangeStart": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "description": "First byte of the delivered range; `null` for a whole-file response."
+    },
+    "rangeEnd": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64",
+      "description": "Last byte of the delivered range (inclusive)."
+    },
+    "bytesExpected": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "description": "Body length the server set out to send."
+    },
+    "bytesSent": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "description": "Bytes handed to the response so far."
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "endedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "durationMs": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "description": "Time from start to end (or to now while active)."
+    },
+    "averageBytesPerSecond": {
+      "type": "number",
+      "minimum": 0,
+      "description": "bytesSent / duration."
+    },
+    "currentBytesPerSecond": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Speed over the last second; `0` when not active."
+    }
+  }
+}

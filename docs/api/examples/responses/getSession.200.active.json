@@ -1,0 +1,18 @@
+{
+  "id": "0b7e5a1c-2d3f-4e5a-9b8c-7d6e5f4a3b2c",
+  "fileName": "archive-2gb.zip",
+  "clientId": "android-7f3a",
+  "transferId": "dl-43",
+  "status": "active",
+  "statusCode": null,
+  "errorCode": null,
+  "rangeStart": null,
+  "rangeEnd": null,
+  "bytesExpected": 2147483648,
+  "bytesSent": 314572800,
+  "startedAt": "2026-11-24T11:58:00+00:00",
+  "endedAt": null,
+  "durationMs": 120000,
+  "averageBytesPerSecond": 2621440.0,
+  "currentBytesPerSecond": 2490368.0
+}

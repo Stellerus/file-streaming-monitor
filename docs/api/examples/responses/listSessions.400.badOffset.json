@@ -1,0 +1,12 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "offset must be 0 or greater.",
+  "code": "validation_failed",
+  "errors": {
+    "offset": [
+      "offset must be 0 or greater."
+    ]
+  }
+}

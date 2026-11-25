@@ -1,0 +1,7 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.17",
+  "title": "Range not satisfiable",
+  "status": 416,
+  "detail": "The requested range starts at or after the end of 'lecture-01.mp4', which has 52428800 bytes.",
+  "code": "range_not_satisfiable"
+}

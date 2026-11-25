@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "FileItem.schema.json",
+  "title": "FileItem",
+  "x-api-version": "1.1.0",
+  "type": "object",
+  "description": "One file of the catalog.",
+  "required": [
+    "name",
+    "sizeBytes",
+    "contentType",
+    "modifiedAt"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "File name; use it in `/api/files/{name}` and `/api/files/{name}/content`."
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "description": "Size in bytes."
+    },
+    "contentType": {
+      "type": "string",
+      "description": "MIME type derived from the file extension; `application/octet-stream` when unknown."
+    },
+    "modifiedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last modification time (UTC)."
+    }
+  }
+}

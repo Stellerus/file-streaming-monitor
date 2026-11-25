@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live dashboard example</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #0f172a; }
+    .error { color: #b91c1c; }
+    li { margin: .25rem 0; }
+  </style>
+</head>
+<body>
+  <!-- Tutorial 2, step 2: a minimal client of GET /api/admin/monitoring/stream (Server-Sent Events). -->
+  <h1>Live transfers</h1>
+  <p>Active: <b id="active">–</b> · total speed: <b id="speed">–</b> MB/s · <span id="state">connecting…</span></p>
+  <ul id="transfers"></ul>
+  <script>
+    const base = new URLSearchParams(location.search).get('base') || 'http://localhost:8080';
+    const token = prompt('Administrator token');
+    const source = new EventSource(`${base}/api/admin/monitoring/stream?access_token=${encodeURIComponent(token)}`);
+    const $ = (id) => document.getElementById(id);
+
+    source.addEventListener('snapshot', (event) => {
+      const s = JSON.parse(event.data);
+      $('state').textContent = 'live';
+      $('state').className = '';
+      $('active').textContent = s.activeSessions;
+      $('speed').textContent = (s.totalBytesPerSecond / 1048576).toFixed(1);
+      $('transfers').replaceChildren(...s.transfers.map((t) => {
+        const li = document.createElement('li');
+        li.textContent = `${t.fileName}: ${Math.round(100 * t.bytesSent / t.bytesExpected)} %`;
+        return li;
+      }));
+    });
+
+    source.onerror = () => {
+      $('state').textContent = 'connection lost – reconnecting (check the token if this does not recover)';
+      $('state').className = 'error';
+    };
+  </script>
+</body>
+</html>

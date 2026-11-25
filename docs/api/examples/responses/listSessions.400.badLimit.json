@@ -1,0 +1,12 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "limit must be between 1 and 1000.",
+  "code": "validation_failed",
+  "errors": {
+    "limit": [
+      "limit must be between 1 and 1000."
+    ]
+  }
+}

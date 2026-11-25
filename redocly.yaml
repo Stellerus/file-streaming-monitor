@@ -1,0 +1,16 @@
+# Redocly CLI configuration: npx @redocly/cli lint docs/api/reference/openapi.yaml
+apis:
+  main:
+    root: docs/api/reference/openapi.yaml
+extends:
+  - recommended
+rules:
+  operation-operationId: error
+  operation-summary: error
+  operation-description: warn
+  tag-description: error
+  operation-4xx-response: error
+  no-invalid-media-type-examples: error
+  no-unused-components: warn
+  info-license: error
+  security-defined: error

@@ -1,0 +1,18 @@
+{
+  "id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  "fileName": "lecture-01.mp4",
+  "clientId": "android-7f3a",
+  "transferId": "dl-42",
+  "status": "interrupted",
+  "statusCode": 206,
+  "errorCode": null,
+  "rangeStart": 1048576,
+  "rangeEnd": 52428799,
+  "bytesExpected": 51380224,
+  "bytesSent": 20971520,
+  "startedAt": "2026-11-24T11:50:00+00:00",
+  "endedAt": "2026-11-24T11:50:10+00:00",
+  "durationMs": 10000,
+  "averageBytesPerSecond": 2097152.0,
+  "currentBytesPerSecond": 0
+}

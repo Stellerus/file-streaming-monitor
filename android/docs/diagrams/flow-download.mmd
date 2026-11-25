@@ -1,0 +1,20 @@
+flowchart TD
+    A0["A0 Connect<br/>enter address, consent"] -->|invalid| A0E["Field error under the input<br/>(validation)"]
+    A0E --> A0
+    A0 -->|valid| CHK{"GET /health"}
+    CHK -->|fails| A0X["Error under the form:<br/>cannot reach / not our server"] --> A0
+    CHK -->|ok| A1["A1 Catalog<br/>loading → list"]
+    A1 -->|load fails| A1E["ErrorView + Try again"] --> A1
+    A1 -->|tap file| A2["A2 File details"]
+    A2 -->|Download| A3["A3 Running<br/>% · bytes · speed · ETA"]
+    A3 -->|Pause| A4["A4 Paused<br/>data kept"]
+    A4 -->|Resume| A3
+    A3 -->|network drop| RC["Reconnecting<br/>auto-retry 1·2·4·8·16 s"]
+    RC -->|network back| A3
+    RC -->|5 attempts failed| F["Failed<br/>message + Try again"]
+    F -->|Try again| A3
+    A3 -->|Cancel| M1{"M1 Cancel the download?"}
+    A4 -->|Cancel| M1
+    M1 -->|Keep downloading| A3
+    M1 -->|Cancel download| A2
+    A3 -->|all bytes| DONE["Completed<br/>saved to Downloads"]

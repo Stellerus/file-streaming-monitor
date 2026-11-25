@@ -1,0 +1,25 @@
+sequenceDiagram
+    actor Admin
+    participant Page as SessionsPage
+    participant Hook as useAsync
+    participant API as adminApi / HttpClient
+    participant Srv as Server
+    Admin->>Page: open /sessions?status=failed
+    Page->>Hook: load sessions (abortable)
+    Hook->>API: listSessions({ limit: 1000 })
+    API->>Srv: GET /api/admin/sessions?limit=1000 + Bearer
+    alt 200
+        Srv-->>API: [Session…], X-Total-Count
+        API-->>Page: { items, total }
+        Page->>Page: applySessionFilter (URL params → filter, sort, page)
+        Page-->>Admin: table + pagination
+    else 401
+        Srv-->>API: Problem unauthorized
+        API->>API: global error listener → signOut(reason)
+        Page-->>Admin: redirect to /login with the reason
+    else 5xx / network
+        API->>API: global listener → toast
+        Page-->>Admin: ErrorState with "Try again"
+    end
+    Admin->>Page: type in Search / change Status
+    Page->>Page: update URL params (no new request)

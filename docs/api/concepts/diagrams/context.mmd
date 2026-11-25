@@ -1,0 +1,15 @@
+flowchart LR
+    U(["Mobile user"]) --> AND["Android client<br/>Kotlin, Compose"]
+    A(["Administrator /<br/>researcher"]) --> SPA["Admin web app<br/>React SPA"]
+    A --> CLI["curl, scripts,<br/>Postman"]
+    AND -->|"HTTP: catalog, file content + Range"| API
+    SPA -->|"HTTP + Bearer token,<br/>SSE live stream"| API
+    CLI -->|HTTP| API
+    subgraph SRV["File Streaming server (Docker)"]
+        API["REST API<br/>ASP.NET Core"]
+        ST[("Storage folder<br/>data/files")]
+        SS[("Session store<br/>in memory")]
+        API --- ST
+        API --- SS
+    end
+    NET["tc netem<br/>(experiments only)"] -.->|"bandwidth, delay, loss"| API

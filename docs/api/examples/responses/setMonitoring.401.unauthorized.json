@@ -1,0 +1,7 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "A valid administrator token is required: send 'Authorization: Bearer <token>'.",
+  "code": "unauthorized"
+}

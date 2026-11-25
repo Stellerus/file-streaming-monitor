@@ -1,0 +1,38 @@
+.back {
+  margin: 0 0 var(--space-3);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.grid dt {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.grid dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+@media (max-width: 520px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .grid dd {
+    margin-bottom: var(--space-3);
+  }
+}

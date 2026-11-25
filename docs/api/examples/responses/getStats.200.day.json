@@ -1,0 +1,17 @@
+{
+  "generatedAt": "2026-11-24T12:00:00+00:00",
+  "from": "2026-11-24T00:00:00+00:00",
+  "to": "2026-11-25T00:00:00+00:00",
+  "activeSessions": 2,
+  "totalBytesPerSecond": 3145728.0,
+  "sessionsTotal": 30,
+  "completed": 17,
+  "interrupted": 8,
+  "failed": 3,
+  "errorRate": 0.1071,
+  "bytesSentTotal": 734003200,
+  "errorsByType": {
+    "file_not_found": 2,
+    "range_not_satisfiable": 1
+  }
+}

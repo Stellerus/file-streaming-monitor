@@ -1,0 +1,7 @@
+{
+  "type": "https://tools.ietf.org/html/rfc6585#section-4",
+  "title": "Too many requests",
+  "status": 429,
+  "detail": "The administrator API allows a limited number of requests per minute. Retry after 42 s.",
+  "code": "rate_limited"
+}

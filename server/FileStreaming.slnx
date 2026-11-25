@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/FileStreaming.Server/FileStreaming.Server.csproj" />
+  <Project Path="tests/FileStreaming.Server.Tests/FileStreaming.Server.Tests.csproj" />
+</Solution>

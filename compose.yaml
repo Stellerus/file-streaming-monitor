@@ -1,0 +1,13 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      Storage__Path: /data/files
+      Admin__Token: ${ADMIN_TOKEN:-}
+    volumes:
+      - ./data/files:/data/files
+    restart: unless-stopped

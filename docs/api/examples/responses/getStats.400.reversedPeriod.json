@@ -1,0 +1,12 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "from must be earlier than to.",
+  "code": "validation_failed",
+  "errors": {
+    "from": [
+      "from must be earlier than to."
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+# Findings of `npx @redocly/cli lint` that are deliberate. Each one has a reason; anything else must be fixed.
+docs/api/reference/openapi.yaml:
+  # GET /health and GET /api/files take no parameters, need no token and are not rate limited,
+  # so they have no 4xx answer. Documenting an invented 4xx would make the contract wrong.
+  operation-4xx-response:
+    - '#/paths/~1health/get/responses'
+    - '#/paths/~1api~1files/get/responses'
+  # The server is self-hosted: http://localhost:8080 is the real address of the Docker Compose stack
+  # described in the getting-started guide, not a placeholder.
+  no-server-example.com:
+    - '#/servers/0/url'
+  # MonitoringSnapshot is the JSON in each `data:` line of the SSE stream (/api/admin/monitoring/stream).
+  # OpenAPI 3.0 cannot attach a schema to text/event-stream events, so the description names it instead;
+  # it is still published as docs/api/schemas/MonitoringSnapshot.schema.json.
+  no-unused-components:
+    - '#/components/schemas/MonitoringSnapshot'
+  # All rights reserved: there is no license text to link to, so the license object has a name only.
+  info-license-strict:
+    - '#/info/license/url'
