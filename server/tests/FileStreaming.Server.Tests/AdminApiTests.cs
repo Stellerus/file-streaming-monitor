@@ -73,11 +73,11 @@ public class AdminApiTests(StorageFactory factory) : IClassFixture<StorageFactor
         var second = await Admin.GetAsync("/api/admin/sessions?limit=2&offset=2");
 
         var total = int.Parse(first.Headers.GetValues("X-Total-Count").Single());
-        var page1 = await first.Content.ReadFromJsonAsync<List<SessionDto>>();
-        var page2 = await second.Content.ReadFromJsonAsync<List<SessionDto>>();
+        var page1 = (await first.Content.ReadFromJsonAsync<List<SessionDto>>())!;
+        var page2 = (await second.Content.ReadFromJsonAsync<List<SessionDto>>())!;
         Assert.True(total >= 3);
-        Assert.Equal(2, page1!.Count);
-        Assert.NotEmpty(page2!);
+        Assert.Equal(2, page1.Count);
+        Assert.NotEmpty(page2);
         Assert.Empty(page1.Select(s => s.Id).Intersect(page2.Select(s => s.Id)));
         Assert.True(page1[0].StartedAt >= page1[1].StartedAt);
     }
@@ -159,7 +159,7 @@ public class AdminApiTests(StorageFactory factory) : IClassFixture<StorageFactor
 
         Assert.Equal("text/csv", csv.Content.Headers.ContentType?.MediaType);
         var lines = (await csv.Content.ReadAsStringAsync()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(SessionCsv.Header, lines[0]);
+        Assert.Equal(FileStreaming.Application.Export.CsvSessionFormatter.Header, lines[0]);
         Assert.True(lines.Length >= 2);
 
         Assert.Equal("application/json", json.Content.Headers.ContentType?.MediaType);

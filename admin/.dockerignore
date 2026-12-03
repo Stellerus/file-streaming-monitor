@@ -1,0 +1,13 @@
+# Only the source and the lock files go into the admin image build.
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+e2e/
+docs/
+.env
+.env.local
+*.log
+Dockerfile
+.dockerignore

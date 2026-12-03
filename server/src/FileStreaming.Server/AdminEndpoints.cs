@@ -1,12 +1,15 @@
-using System.Text;
-using System.Text.Json;
+using System.Globalization;
+using FileStreaming.Application.Export;
+using FileStreaming.Application.Monitoring;
+using FileStreaming.Application.Sessions;
 
 /// <summary>Administrator and researcher endpoints, all behind the admin token (US-4.1–4.3, US-5.2, US-5.3, US-6.5).</summary>
 public static class AdminEndpoints
 {
-    public const int DefaultLimit = 100;
-    public const int MaxLimit = 1000;
+    private static readonly byte[] EventPrefix = "event: snapshot\ndata: "u8.ToArray();
+    private static readonly byte[] EventSuffix = "\n\n"u8.ToArray();
 
+    /// <summary>Maps /api/admin/*.</summary>
     public static void MapAdminEndpoints(this WebApplication app)
     {
         var admin = app.MapGroup("/api/admin")
@@ -14,55 +17,34 @@ public static class AdminEndpoints
             .RequireRateLimiting(RateLimits.AdminPolicy);
 
         // Offset pagination: newest first; X-Total-Count is the number of sessions matching the filter.
-        admin.MapGet("/sessions", (string? status, int? limit, int? offset, SessionStore sessions, HttpResponse response) =>
+        admin.MapGet("/sessions", async (
+            string? status, int? limit, int? offset, SessionQueryService sessions, HttpResponse response, CancellationToken cancel) =>
         {
-            if (status is not null && !SessionStatus.All.Contains(status))
+            var result = await sessions.ListAsync(status, limit, offset, cancel);
+            if (!result.IsSuccess)
             {
-                return Problems.Validation("status", "status must be one of: active, completed, interrupted, failed.");
+                return Problems.For(result.Error!);
             }
 
-            var take = limit ?? DefaultLimit;
-            if (take is < 1 or > MaxLimit)
-            {
-                return Problems.Validation("limit", $"limit must be between 1 and {MaxLimit}.");
-            }
-
-            var skip = offset ?? 0;
-            if (skip < 0)
-            {
-                return Problems.Validation("offset", "offset must be 0 or greater.");
-            }
-
-            var now = DateTimeOffset.UtcNow;
-            var matching = sessions.All()
-                .Where(s => status is null || s.Status == status)
-                .OrderByDescending(s => s.StartedAt)
-                .ToList();
-            response.Headers["X-Total-Count"] = matching.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-            var result = matching.Skip(skip).Take(take).Select(s => s.ToDto(now)).ToList();
-            return Results.Ok(result);
+            response.Headers["X-Total-Count"] = result.Value.Total.ToString(CultureInfo.InvariantCulture);
+            return Results.Ok(result.Value.Items);
         });
 
-        admin.MapGet("/sessions/{id:guid}", (Guid id, SessionStore sessions) =>
+        admin.MapGet("/sessions/{id:guid}", async (Guid id, SessionQueryService sessions, CancellationToken cancel) =>
         {
-            var session = sessions.Get(id);
-            return session is null ? Problems.SessionNotFound(id) : Results.Ok(session.ToDto(DateTimeOffset.UtcNow));
+            var result = await sessions.GetAsync(id, cancel);
+            return result.IsSuccess ? Results.Ok(result.Value) : Problems.For(result.Error!);
         });
 
-        admin.MapGet("/stats", (DateTimeOffset? from, DateTimeOffset? to, SessionStore sessions) =>
+        admin.MapGet("/stats", async (DateTimeOffset? from, DateTimeOffset? to, SessionQueryService sessions, CancellationToken cancel) =>
         {
-            if (from is not null && to is not null && from >= to)
-            {
-                return Problems.Validation("from", "from must be earlier than to.");
-            }
-
-            return Results.Ok(sessions.Stats(from, to));
+            var result = await sessions.StatsAsync(from, to, cancel);
+            return result.IsSuccess ? Results.Ok(result.Value) : Problems.For(result.Error!);
         });
 
-        admin.MapGet("/monitoring", (MonitoringState monitoring) => new MonitoringSettings(monitoring.Enabled));
+        admin.MapGet("/monitoring", (MonitoringSwitch monitoring) => new MonitoringSettings(monitoring.Enabled));
 
-        admin.MapPut("/monitoring", (MonitoringSettingsUpdate body, MonitoringState monitoring) =>
+        admin.MapPut("/monitoring", (MonitoringSettingsUpdate body, MonitoringSwitch monitoring) =>
         {
             if (body.Enabled is null)
             {
@@ -75,53 +57,49 @@ public static class AdminEndpoints
 
         admin.MapGet("/monitoring/stream", StreamAsync);
 
-        admin.MapGet("/export/sessions", (string? format, SessionStore sessions) =>
+        admin.MapGet("/export/sessions", async (string? format, ExportService export, CancellationToken cancel) =>
         {
-            var now = DateTimeOffset.UtcNow;
-            var rows = sessions.All().OrderBy(s => s.StartedAt).Select(s => s.ToDto(now)).ToList();
-            var stamp = now.ToString("yyyyMMdd-HHmmss");
-
-            return (format ?? "csv").ToLowerInvariant() switch
+            var result = await export.ExportAsync(format, cancel);
+            if (!result.IsSuccess)
             {
-                "csv" => Results.File(Encoding.UTF8.GetBytes(SessionCsv.Write(rows)), "text/csv", $"sessions-{stamp}.csv"),
-                "json" => Results.File(
-                    JsonSerializer.SerializeToUtf8Bytes(rows, JsonDefaults.Options), "application/json", $"sessions-{stamp}.json"),
-                _ => Problems.Validation("format", "format must be 'csv' or 'json'."),
-            };
+                return Problems.For(result.Error!);
+            }
+
+            var file = result.Value;
+            return Results.File(file.Content, file.ContentType, file.FileName);
         });
     }
 
-    // Server-Sent Events: one "snapshot" event right away, then one per second (NFR-06).
-    private static async Task StreamAsync(HttpContext http, LiveFeed feed, SessionStore sessions)
+    // Server-Sent Events: the current snapshot right away, then one per second (NFR-06).
+    private static async Task StreamAsync(HttpContext http, ISnapshotFeed feed, MonitoringPipeline pipeline)
     {
         var cancel = http.RequestAborted;
         http.Response.Headers.ContentType = "text/event-stream";
         http.Response.Headers.CacheControl = "no-cache";
-        http.Response.Headers["X-Accel-Buffering"] = "no";
+        http.Response.Headers["X-Accel-Buffering"] = "no"; // tells nginx not to buffer the stream
 
-        var (id, reader) = feed.Subscribe();
+        using var subscription = feed.Subscribe();
         try
         {
-            await WriteSnapshotAsync(http, sessions.Snapshot(), cancel);
-            await foreach (var snapshot in reader.ReadAllAsync(cancel))
+            await WriteFrameAsync(http, pipeline.CurrentFrame(), cancel);
+            await foreach (var frame in subscription.ReadAllAsync(cancel))
             {
-                await WriteSnapshotAsync(http, snapshot, cancel);
+                await WriteFrameAsync(http, frame, cancel);
             }
         }
         catch (OperationCanceledException)
         {
-            // Client disconnected.
-        }
-        finally
-        {
-            feed.Unsubscribe(id);
+            // The client disconnected.
         }
     }
 
-    private static async Task WriteSnapshotAsync(HttpContext http, MonitoringSnapshot snapshot, CancellationToken cancel)
+    private static async Task WriteFrameAsync(HttpContext http, SnapshotFrame frame, CancellationToken cancel)
     {
-        var json = JsonSerializer.Serialize(snapshot, JsonDefaults.Options);
-        await http.Response.WriteAsync($"event: snapshot\ndata: {json}\n\n", cancel);
-        await http.Response.Body.FlushAsync(cancel);
+        // The JSON was serialised once for all subscribers; each stream only copies bytes.
+        var body = http.Response.Body;
+        await body.WriteAsync(EventPrefix, cancel);
+        await body.WriteAsync(frame.Json, cancel);
+        await body.WriteAsync(EventSuffix, cancel);
+        await body.FlushAsync(cancel);
     }
 }

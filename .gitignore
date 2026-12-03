@@ -17,3 +17,6 @@ experiments/results/
 # Personal working notes of the author (kept locally, not part of the project documentation)
 docs/TODO.md
 docs/PLAN.md
+
+# Output of tools/measure_containers.sh (results are copied into docs/containers.md)
+measurements/

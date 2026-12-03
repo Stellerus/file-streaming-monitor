@@ -1,0 +1,117 @@
+# File Streaming Monitor: the whole system with one command (BA: G4, US-6.1, NFR-15).
+#   cp .env.example .env      # then set ADMIN_TOKEN
+#   docker compose up --build -d
+# Server API + docs: http://localhost:8080 (Redoc /docs, Swagger /swagger) · admin web app: http://localhost:3000
+# Public demo instance on a Linux host with HTTPS: docker compose --profile public up -d (see deploy/README.md).
+# Every setting comes from .env; the defaults below are used when a variable is not set. Descriptions of images,
+# containers, variables and measurements: docs/containers.md.
+
+name: file-streaming-monitor
+
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: file-streaming-monitor/server:${IMAGE_TAG:-latest}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    environment:
+      Admin__Token: ${ADMIN_TOKEN:-}
+      Privacy__ClientIdKey: ${CLIENT_ID_KEY:-}
+      Monitoring__Enabled: ${MONITORING_ENABLED:-true}
+      Experiment__RunLabel: ${RUN_LABEL:-docker}
+      RateLimit__AdminPermitPerMinute: ${ADMIN_RATE_LIMIT:-300}
+      Proxy__KnownNetworks: ${TRUSTED_PROXY_NETWORKS:-172.16.0.0/12}
+      Logging__LogLevel__Default: ${LOG_LEVEL:-Information}
+    volumes:
+      - ./data/files:/data/files:ro   # files of the catalog, read-only for the server
+      - server-db:/data/db            # SQLite session journal, survives restarts and rebuilds
+    healthcheck:
+      test: ["CMD", "dotnet", "FileStreaming.Server.dll", "--health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "${SERVER_CPUS:-2.0}"
+          memory: ${SERVER_MEMORY:-512M}
+        reservations:
+          memory: 128M
+    read_only: true                   # the root file system is read-only; only the volume and /tmp are writable
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped           # NFR-08: the container is started again after a crash
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  admin:
+    build:
+      context: ./admin
+    image: file-streaming-monitor/admin:${IMAGE_TAG:-latest}
+    ports:
+      - "${ADMIN_PORT:-3000}:8080"
+    environment:
+      API_UPSTREAM: server:8080
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "${ADMIN_CPUS:-0.5}"
+          memory: ${ADMIN_MEMORY:-64M}
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Public demo instance only (docker compose --profile public up -d): HTTPS with automatic certificates.
+  proxy:
+    profiles: ["public"]
+    image: caddy:2.8-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      admin:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64M
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  server-db:
+  caddy-data:
+  caddy-config:

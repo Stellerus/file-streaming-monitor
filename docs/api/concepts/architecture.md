@@ -14,29 +14,34 @@ the server. Diagram sources are Mermaid files in [`diagrams/`](diagrams) (render
 | Scripts, curl, Postman (researcher) | Experiments, data export | all |
 | `tc netem` (experiments only) | Emulates bandwidth, delay and loss on the server host | — |
 
-The server is one container (Docker Compose). Files come from a mounted folder; sessions are kept in memory
-and exported for analysis (`/api/admin/export/sessions`).
+The server runs in a container next to the admin web app (Docker Compose, [containers](../../containers.md)).
+Files come from a mounted folder; sessions are stored in SQLite and exported for analysis
+(`/api/admin/export/sessions`).
 
 ## 2. Resources and modules
 
 | Resource | Operations | Server module | Notes |
 |---|---|---|---|
 | **Health** | `GET /health` | `FileEndpoints` | Liveness for Docker and for client address checks |
-| **File** (catalog item) | list, get | `FileEndpoints`, `FileCatalog` | Name validation blocks path traversal; MIME type from the extension |
+| **File** (catalog item) | list, get | `FileEndpoints`, `CatalogService` | Name validation blocks path traversal; MIME type from the extension |
 | **File content** | get whole / byte range | `FileEndpoints`, `CountingStream` | RFC 9110 ranges; `ETag` + `If-Range` for safe resume |
-| **Session** (one delivery) | list (paged), get | `SessionStore`, `AdminEndpoints` | Created by every content request while monitoring is on |
-| **Statistics** | get for a period | `SessionStore.Stats` | Error rate and errors by `code` |
-| **Monitoring** | get, set; live stream | `MonitoringState`, `LiveFeed`, `MetricsTicker` | SSE snapshot every second |
-| **Export** | CSV / JSON | `SessionCsv`, `AdminEndpoints` | File download with `Content-Disposition` |
+| **Session** (one delivery) | list (paged), get | `TransferTracker`, `SessionQueryService`, `SqliteSessionJournal` | Created by every content request while monitoring is on |
+| **Statistics** | get for a period | `SessionQueryService.StatsAsync` | Error rate and errors by `code` |
+| **Monitoring** | get, set; live stream | `MonitoringSwitch`, `MonitoringPipeline`, `LiveFeed`, `MetricsTicker` | SSE snapshot every second |
+| **Export** | CSV / JSON | `ExportService`, `AdminEndpoints` | File download with `Content-Disposition` |
 
 ### Server components
 
 ![Components](diagrams/components.png)
 
+The server is split into four projects (layers); arrows show calls at run time. At compile time Application knows
+only interfaces, which Infrastructure implements — see [back-end architecture](../../backend.md#layers).
+
 Cross-cutting parts:
 
-* **Problem Details everywhere.** `UseExceptionHandler` and `UseStatusCodePages` turn unexpected exceptions and
-  unknown routes into `application/problem+json`; endpoint errors use `Problems.*` with a stable `code`.
+* **Problem Details everywhere.** Use cases return expected failures as results, which `Problems.For` maps to a
+  status and a stable `code`; `UseExceptionHandler` (one global handler) and `UseStatusCodePages` turn unexpected
+  exceptions and unknown routes into `application/problem+json`.
 * **Rate limiter** in front of the administrator endpoints (see [pagination and limits](../guides/pagination-and-limits.md)).
 * **AdminTokenFilter** on the `/api/admin` route group: one place that checks authentication.
 * **Contract-first.** [`reference/openapi.yaml`](../reference/openapi.yaml) is written first; the test

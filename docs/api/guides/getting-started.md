@@ -43,7 +43,8 @@ Admin__Token=my-long-random-token dotnet run --project server/src/FileStreaming.
 $env:Admin__Token="my-long-random-token"; dotnet run --project server/src/FileStreaming.Server
 ```
 
-The server listens on <http://localhost:8080> (Docker); `dotnet run` prints its URL in the console.
+With Docker the server listens on <http://localhost:8080> and the admin web app on <http://localhost:3000>
+(containers: [docs/containers.md](../../containers.md)); `dotnet run` prints its URL in the console.
 
 ## 4. First requests
 

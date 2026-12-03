@@ -1,9 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <!--
+    API layer and composition root: HTTP endpoints, security, error handling, logging and hosting.
+    The use cases live in FileStreaming.Application, their storage in FileStreaming.Infrastructure.
+  -->
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The server formats only invariant data (numbers, ISO dates), so ICU is not needed: smaller, faster image. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Needed only by the "dotnet ef" tools that create migrations; not part of the published application. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FileStreaming.Application\FileStreaming.Application.csproj" />
+    <ProjectReference Include="..\FileStreaming.Infrastructure\FileStreaming.Infrastructure.csproj" />
+  </ItemGroup>
 
 </Project>

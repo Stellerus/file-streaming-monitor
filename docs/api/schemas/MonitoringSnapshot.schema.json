@@ -22,7 +22,8 @@
     },
     "totalBytesPerSecond": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Everything the server sent during the last measurement second, bytes per second."
     },
     "transfers": {
       "type": "array",

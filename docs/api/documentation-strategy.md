@@ -27,7 +27,7 @@ that it can be used in the written report.
 |---|---|
 | Specification standard | OpenAPI 3.0.3 (chosen over 3.1 for the widest tool support: Swagger UI, Redoc, Prism, code generators) |
 | Interactive reference | Swagger UI 5 (try-it-out with the Bearer token) |
-| Readable reference | Redoc 2 (server page and static page for GitHub Pages) |
+| Readable reference | Redoc 2 (server page `/docs` and the static page published with GitHub Pages: https://stellerus.github.io/file-streaming-monitor/api/reference/) |
 | Linting | Redocly CLI (`redocly.yaml`, recommended ruleset + rules below; deliberate exceptions with reasons in `.redocly.lint-ignore.yaml`), Spectral (`.spectral.yaml`, `spectral:oas` + custom rules) |
 | Example and error-format checks | `tools/check_openapi.py` (examples validated against schemas with `jsonschema`) |
 | Contract test | xUnit `ContractTests`: documented operations = implemented routes |
@@ -77,8 +77,7 @@ version, the changelog entry and the Git tag change in one commit.
 
 | Gap | Impact | Plan |
 |---|---|---|
-| Sessions are kept in memory | Session ids in examples are not stable across server restarts | Persist sessions (SQLite) in a later stage |
-| No HTTPS in the server itself | The token is protected only on a trusted network; documented as a security warning | Reverse proxy with TLS for any non-local deployment |
+| No HTTPS in the server itself | The token is protected only on a trusted network; documented as a security warning | TLS is terminated by a reverse proxy (Caddy) on the public instance — [deploy/README.md](../../deploy/README.md) |
 | Swagger UI and Redoc pages load from a CDN | The interactive pages need internet access | Serve the assets locally if needed |
 | SSE stream cannot be fully described by OpenAPI 3.0 | Event format is described in text and examples | Move to OpenAPI 3.2 / AsyncAPI when tool support is mature |
 | Prism mock does not validate the token value or stream events | Two scenarios need the real server | Documented in the mock-server guide |

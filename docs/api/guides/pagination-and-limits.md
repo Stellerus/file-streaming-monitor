@@ -23,7 +23,7 @@ Content-Type: application/json; charset=utf-8
 X-Total-Count: 137
 ```
 
-**Why offset and not cursor pagination.** Sessions are kept in memory, the data set of one experiment is
+**Why offset and not cursor pagination.** The data set of one experiment is
 small (hundreds to a few thousand), and administrators jump to arbitrary pages. The known weakness — new
 sessions shift the pages while you read them — is acceptable for monitoring; for a stable full data set use
 the export (`/api/admin/export/sessions`), which returns every session in one response.

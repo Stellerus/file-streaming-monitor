@@ -7,7 +7,10 @@ using Microsoft.Extensions.Configuration;
 
 namespace FileStreaming.Server.Tests;
 
-/// <summary>Web application whose storage folder holds one known 1000-byte file (and a secret file outside it).</summary>
+/// <summary>
+/// Web application whose storage folder holds one known 1000-byte file (and a secret file outside it). Every factory
+/// has its own SQLite session journal in a temporary folder.
+/// </summary>
 public class StorageFactory : WebApplicationFactory<Program>
 {
     public const int Size = 1000;
@@ -33,6 +36,7 @@ public class StorageFactory : WebApplicationFactory<Program>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Storage:Path"] = StoragePath,
+                ["Persistence:SqlitePath"] = Path.Combine(_root, "db", "sessions.db"),
                 ["Admin:Token"] = AdminToken,
             });
             config.AddInMemoryCollection(ExtraSettings);
@@ -44,7 +48,8 @@ public class StorageFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); // release the database file before deleting it
+        try { Directory.Delete(_root, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }
 

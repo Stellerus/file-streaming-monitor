@@ -1,4 +1,12 @@
 <Solution>
-  <Project Path="src/FileStreaming.Server/FileStreaming.Server.csproj" />
-  <Project Path="tests/FileStreaming.Server.Tests/FileStreaming.Server.Tests.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/FileStreaming.Domain/FileStreaming.Domain.csproj" />
+    <Project Path="src/FileStreaming.Application/FileStreaming.Application.csproj" />
+    <Project Path="src/FileStreaming.Infrastructure/FileStreaming.Infrastructure.csproj" />
+    <Project Path="src/FileStreaming.Server/FileStreaming.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FileStreaming.UnitTests/FileStreaming.UnitTests.csproj" />
+    <Project Path="tests/FileStreaming.Server.Tests/FileStreaming.Server.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -1,0 +1,30 @@
+# Reverse proxy of the public demo instance (profile "public" in docker-compose.yml).
+# Caddy obtains and renews a TLS certificate for PUBLIC_DOMAIN automatically (NFR-09: TLS outside the test network).
+{$PUBLIC_DOMAIN} {
+	# API documentation is served by the server itself.
+	@docs path /docs /swagger /openapi.yaml /health
+	handle @docs {
+		reverse_proxy server:8080
+	}
+
+	# Everything else (the web app and /api, including file downloads and the live stream) goes through the admin
+	# container's nginx. flush_interval -1: responses are passed on immediately, without buffering.
+	handle {
+		reverse_proxy admin:8080 {
+			flush_interval -1
+		}
+	}
+
+	log {
+		output stdout
+		# The live stream carries the token in the query string; keep it out of the access log.
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete access_token
+				}
+			}
+		}
+	}
+}

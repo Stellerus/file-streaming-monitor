@@ -1,17 +1,40 @@
 flowchart TB
-    subgraph Pipeline["ASP.NET Core request pipeline"]
+    subgraph Server["FileStreaming.Server (HTTP)"]
         EH["Exception handler +<br/>status code pages<br/>(Problem Details)"] --> RL["Rate limiter<br/>(admin policy)"] --> RT["Routing"]
+        RT --> PUB["FileEndpoints<br/>+ CountingStream"]
+        RT --> ADM["AdminEndpoints<br/>+ AdminTokenFilter"]
+        RT --> DOC["Documentation<br/>/openapi.yaml · /swagger · /docs"]
+        MT["MetricsTicker<br/>(every 1 s)"]
     end
-    RT --> PUB["Public endpoints<br/>FileEndpoints"]
-    RT --> ADM["Admin endpoints<br/>AdminEndpoints"]
-    RT --> DOC["Documentation<br/>/openapi.yaml · /swagger · /docs"]
-    ADM --> F["AdminTokenFilter<br/>(Bearer / access_token)"]
-    PUB --> FC["FileCatalog<br/>(name validation, MIME)"]
-    PUB --> CS["CountingStream<br/>(bytes per session)"]
-    PUB --> SS["SessionStore"]
-    F --> SS
-    F --> MS["MonitoringState<br/>(on/off for E-0)"]
-    F --> LF["LiveFeed<br/>(SSE subscribers)"]
-    MT["MetricsTicker<br/>(every 1 s)"] --> SS
-    MT --> LF
+    subgraph App["FileStreaming.Application (use cases)"]
+        CAT["CatalogService"]
+        TT["TransferTracker"]
+        Q["SessionQueryService"]
+        EX["ExportService<br/>(CSV, JSON)"]
+        MP["MonitoringPipeline<br/>sampler → snapshot"]
+    end
+    subgraph Dom["FileStreaming.Domain"]
+        TS["TransferSession<br/>rules"]
+    end
+    subgraph Infra["FileStreaming.Infrastructure"]
+        FS["FileSystemStorage"]
+        REG["Active sessions<br/>(in memory)"]
+        DB[("SqliteSessionJournal<br/>EF Core · SQLite")]
+        LF["LiveFeed<br/>(SSE subscribers)"]
+    end
+    PUB --> CAT
+    PUB --> TT
+    ADM --> Q
+    ADM --> EX
+    ADM --> LF
+    MT --> MP
+    CAT --> FS
+    TT --> TS
+    TT --> REG
+    TT --> DB
+    Q --> REG
+    Q --> DB
+    EX --> DB
+    MP --> REG
+    MP --> LF
     DOC --> SPEC[("docs/api/reference/<br/>openapi.yaml")]

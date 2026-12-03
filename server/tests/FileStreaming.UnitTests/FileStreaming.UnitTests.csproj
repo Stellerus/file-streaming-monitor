@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unit tests of the business logic: the domain and the application layer (use cases and the real-time module).
+    No web server, no file system, no database: fakes and in-memory implementations only, and a fake clock.
+    Coverage is measured for FileStreaming.Domain and FileStreaming.Application only (see server/coverage.runsettings).
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FileStreaming.Domain" />
+    <Using Include="FileStreaming.Application.Common" />
+    <Using Include="FileStreaming.Application.Contracts" />
+    <Using Include="Microsoft.Extensions.Logging.Abstractions" />
+    <Using Include="Microsoft.Extensions.Time.Testing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FileStreaming.Domain\FileStreaming.Domain.csproj" />
+    <ProjectReference Include="..\..\src\FileStreaming.Application\FileStreaming.Application.csproj" />
+    <!-- Only for the in-memory implementations of the ports (registry, journal, live feed). -->
+    <ProjectReference Include="..\..\src\FileStreaming.Infrastructure\FileStreaming.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

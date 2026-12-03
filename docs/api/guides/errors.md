@@ -34,7 +34,7 @@ Clients must not parse `title` or `detail` — they may be reworded. A `404` for
 | **Client input** | `invalid_file_name` | 400 | no | Use a name exactly as returned by `GET /api/files` (URL-encode spaces) |
 | | `validation_failed` | 400 | no | Fix the field named in `errors` |
 | **Not found** | `file_not_found` | 404 | no | Refresh the catalog; the file was removed or renamed |
-| | `session_not_found` | 404 | no | Sessions live until the server restarts; list them again |
+| | `session_not_found` | 404 | no | The id is not in the journal (wrong id or the database was reset); list the sessions again |
 | **Range** | `range_not_satisfiable` | 416 | no | If the local copy has `total` bytes (`Content-Range: bytes */total`), it is complete; otherwise restart from byte 0 |
 | **Authentication** | `unauthorized` | 401 | after fixing | Send a valid token ([authentication](authentication.md)) |
 | **Load** | `rate_limited` | 429 | yes, after `Retry-After` | Wait, then retry |

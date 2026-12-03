@@ -1112,7 +1112,10 @@ components:
         totalBytesPerSecond:
           type: number
           minimum: 0
-          description: Sum of the current speeds of active sessions.
+          description: >-
+            Current delivery speed, bytes per second. Without `from`/`to`: everything the server sent during the
+            last measurement second (1 s). With a period: sum of the current speeds of the active sessions that
+            started in it.
         sessionsTotal:
           type: integer
           minimum: 0
@@ -1155,6 +1158,7 @@ components:
         totalBytesPerSecond:
           type: number
           minimum: 0
+          description: Everything the server sent during the last measurement second, bytes per second.
         transfers:
           type: array
           description: Active sessions, oldest first.

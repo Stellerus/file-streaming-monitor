@@ -8,6 +8,10 @@ versions: [semantic versioning](guides/versioning.md).
 ### Fixed
 - `GET /api/files/{name}/content`: a `Range` header with a unit other than `bytes` (for example `items=0-10`) is now ignored and the whole file is returned with `200`, as RFC 9110 requires; before, it was answered with `206`.
 
+### Changed
+- Sessions are kept in a database (SQLite) and survive a restart of the server. Sessions that were `active` when the server stopped are listed as `interrupted` after the next start.
+- `totalBytesPerSecond` (stats without a period, live snapshots) is measured from everything the server sent during the last second, so short transfers that ended within that second are counted too.
+
 ### Documentation
 - Descriptions for `getFile`, `getSession` and `getMonitoring`; example of an active session for `getSession`.
 

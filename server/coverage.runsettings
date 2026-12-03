@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Code coverage of the business logic (Back-end criterion: unit tests with at least 70 % coverage).
+  Measured from the unit-test project only and only for the domain and application layers, so integration tests
+  cannot inflate the number. Generated code (logging source generator) is excluded.
+  Usage: dotnet test server/tests/FileStreaming.UnitTests -settings server/coverage.runsettings -collect:"XPlat Code Coverage"
+-->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[FileStreaming.Domain]*,[FileStreaming.Application]*</Include>
+          <ExcludeByAttribute>GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <SkipAutoProps>true</SkipAutoProps>
+          <DeterministicReport>false</DeterministicReport>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

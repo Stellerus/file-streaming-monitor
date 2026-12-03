@@ -7,7 +7,7 @@ sequenceDiagram
     A->>L: subscribe
     A-->>B: event: snapshot (immediately)
     loop every 1 s
-        M->>M: sample speed of active sessions
+        M->>M: sample bytes sent and speeds (MonitoringPipeline)
         M->>L: publish snapshot
         L-->>A: newest snapshot (old ones dropped for slow clients)
         A-->>B: event: snapshot

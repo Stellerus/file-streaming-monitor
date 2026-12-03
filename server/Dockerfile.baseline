@@ -1,0 +1,21 @@
+# Baseline image of the server: the straightforward Dockerfile the project started with, kept ONLY to measure the
+# effect of the optimisations in server/Dockerfile (docs/containers.md, "Measurements"). Not used by docker-compose.yml.
+#
+# What it does not do (compare server/Dockerfile): the whole source is copied before "dotnet publish", so every code
+# change repeats the package restore; the runtime image is the full Debian-based aspnet image with a shell and
+# package manager; the process runs as root; there is no health check.
+#
+# Build context: repository root.
+#   docker build -f server/Dockerfile.baseline -t fsm-server:baseline .
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+COPY server/ ./server/
+RUN dotnet publish server/src/FileStreaming.Server -c Release -o /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0
+WORKDIR /app
+COPY --from=build /app .
+COPY docs/api/reference/openapi.yaml ./docs/api/reference/openapi.yaml
+ENV ASPNETCORE_HTTP_PORTS=8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "FileStreaming.Server.dll"]

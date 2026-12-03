@@ -1,0 +1,8 @@
+# Build context of server/Dockerfile.baseline (repository root): the same files as server/Dockerfile.
+# BuildKit reads this file because it sits next to the Dockerfile.
+*
+!server/Directory.Build.props
+!server/src/
+!docs/api/reference/openapi.yaml
+**/bin/
+**/obj/

@@ -12,8 +12,53 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
-      - run: dotnet test server/FileStreaming.slnx
-      - run: docker build -f server/Dockerfile .
+      - name: Build
+        run: dotnet build server/FileStreaming.slnx -c Release
+      - name: Integration tests (API behaviour, contract with OpenAPI)
+        run: dotnet test server/tests/FileStreaming.Server.Tests -c Release --no-build
+      - name: Unit tests of the business logic with coverage
+        run: >
+          dotnet test server/tests/FileStreaming.UnitTests -c Release --no-build
+          --settings server/coverage.runsettings --collect:"XPlat Code Coverage" --results-directory coverage
+      - name: Coverage report (Domain + Application, unit tests only)
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.4.1
+          reportgenerator -reports:"coverage/**/coverage.cobertura.xml" -targetdir:coverage/report \
+            -reporttypes:"HtmlInline;MarkdownSummaryGithub;TextSummary"
+          cat coverage/report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+          cat coverage/report/Summary.txt
+      - name: Coverage must be at least 70 %
+        run: python3 tools/check_coverage.py coverage 70
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage/report
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: cp .env.example .env && docker compose config --quiet
+      - name: Measure images (build time, size, rebuild, cold start, memory)
+        run: |
+          tools/measure_containers.sh measurements
+          cat measurements/containers.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Whole system starts and becomes healthy
+        run: |
+          mkdir -p data/files && head -c 1048576 /dev/urandom > data/files/sample.bin
+          docker compose up -d --build --wait --wait-timeout 180
+          docker compose ps
+          curl -fs http://127.0.0.1:8080/health
+          curl -fs http://127.0.0.1:3000/healthz
+          curl -fs -o /dev/null http://127.0.0.1:3000/api/files/sample.bin/content
+          docker compose down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: container-measurements
+          path: measurements
 
   api-docs:
     runs-on: ubuntu-latest

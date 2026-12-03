@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Infrastructure layer: implementations of the application ports. File system storage, the session journal
+    (SQLite through Entity Framework Core, or in memory), the in-memory registry of active sessions and the
+    fan-out of live snapshots to open streams.
+  -->
+  <PropertyGroup>
+    <RootNamespace>FileStreaming.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Content types by file extension (Microsoft.AspNetCore.StaticFiles) and configuration abstractions. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FileStreaming.Application\FileStreaming.Application.csproj" />
+    <ProjectReference Include="..\FileStreaming.Domain\FileStreaming.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

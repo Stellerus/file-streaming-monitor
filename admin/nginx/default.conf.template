@@ -1,0 +1,70 @@
+# nginx configuration of the admin web app container (rendered from this template at start-up).
+# ${API_UPSTREAM} is the server address on the Compose network (default server:8080).
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # The server address is resolved through Docker's DNS on every request (cached 10 s), not once at start-up:
+    # after the server container is recreated it may get another IP address.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $api_upstream ${API_UPSTREAM};
+
+    # Container health check.
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Built assets have content hashes in their names: cache them for a year.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Single-page app: unknown paths (deep links such as /sessions/123) get index.html, the router does the rest.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+
+    # API calls of the app go to the server on the same origin (no CORS).
+    location /api/ {
+        proxy_pass http://$api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # No buffering in either direction: the server's byte counters must match what the client actually
+        # receives, so the proxy must not read ahead (the same effect as the Docker Desktop port proxy,
+        # docs/containers.md). Large downloads are never written to temporary files.
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_max_temp_file_size 0;
+    }
+
+    # Live stream (Server-Sent Events). The browser sends the token as ?access_token=..., so this location is not
+    # written to the access log. The connection stays open for a long time.
+    location = /api/admin/monitoring/stream {
+        access_log off;
+        proxy_pass http://$api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+
+    location = /health {
+        access_log off;
+        proxy_pass http://$api_upstream;
+    }
+}

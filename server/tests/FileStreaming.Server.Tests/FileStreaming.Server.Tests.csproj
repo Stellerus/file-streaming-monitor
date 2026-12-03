@@ -1,9 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
@@ -16,6 +13,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="FileStreaming.Application.Contracts" />
+    <Using Include="FileStreaming.Domain" />
   </ItemGroup>
 
   <ItemGroup>

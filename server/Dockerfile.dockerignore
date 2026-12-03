@@ -1,0 +1,8 @@
+# Build context of server/Dockerfile is the repository root; send only what the server image needs
+# (BuildKit reads this file because it sits next to the Dockerfile).
+*
+!server/Directory.Build.props
+!server/src/
+!docs/api/reference/openapi.yaml
+**/bin/
+**/obj/

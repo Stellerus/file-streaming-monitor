@@ -12,8 +12,13 @@ Vitest + Testing Library · Playwright · ESLint + Prettier.
 
 ## Build and run
 
-Requirements: Node.js 20 or newer (`node -v`), the server running on `http://localhost:8080`
-(repository root: `docker compose up --build`).
+**In a container** (with the server, no Node.js needed): repository root, `docker compose up --build -d`, then
+<http://localhost:3000>. The image ([`Dockerfile`](Dockerfile)) builds the app and serves it with nginx, which also
+proxies `/api` to the server ([`nginx/default.conf.template`](nginx/default.conf.template),
+[docs/containers.md](../docs/containers.md)).
+
+**For development:** Node.js 20 or newer (`node -v`), the server running on `http://localhost:8080`
+(repository root: `docker compose up --build -d server`).
 
 ```bash
 cd admin

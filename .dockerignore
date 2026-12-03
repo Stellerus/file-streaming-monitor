@@ -1,9 +1,15 @@
-**/bin/
-**/obj/
+# Fallback ignore list for builds with the repository root as context. The images of docker-compose.yml use
+# their own lists: server/Dockerfile.dockerignore (server) and admin/.dockerignore (admin web app).
 .git/
+.github/
 .vs/
 .idea/
+**/bin/
+**/obj/
+**/node_modules/
+admin/dist/
 android/
 data/
 experiments/
+measurements/
 .env
