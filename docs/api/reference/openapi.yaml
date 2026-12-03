@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: File Streaming Monitor API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     REST API of the diploma project *Analysis of File Streaming Performance and Real-Time Monitoring
     in Client-Server Systems*.
@@ -15,6 +15,7 @@ info:
     * Every error is returned as [Problem Details](https://www.rfc-editor.org/rfc/rfc9457)
       (`application/problem+json`) with a stable machine-readable `code`.
     * Lists of sessions use offset pagination (`limit`, `offset`, header `X-Total-Count`).
+    * Client ids are personal data (BA 2.8): every response shows only their pseudonyms (`c_` + 12 hex characters).
 
     Documentation set (folder `docs/api` of the repository): Getting Started, authentication, errors,
     pagination and rate limits, versioning and changelog, architecture overview, two step-by-step tutorials,
@@ -499,6 +500,11 @@ paths:
         Keeps the connection open and sends one `snapshot` event at once and then one per second
         (NFR-06: refresh interval ≤ 1 s). Each `data` line is a `MonitoringSnapshot` JSON object.
 
+        * The stream starts with `retry: 2000`: after a lost connection the browser reconnects after 2 s.
+        * Every event has an `id`: the increasing number of the snapshot. A gap means that the client was too slow
+          and older snapshots were skipped (only the newest ones are kept for a slow client).
+        * Every snapshot is complete, so after a reconnect no replay is needed and `Last-Event-ID` is ignored.
+
         A browser `EventSource` cannot set headers, so this endpoint also accepts the token as the
         query parameter `access_token`.
       security:
@@ -511,13 +517,17 @@ paths:
             text/event-stream:
               schema:
                 type: string
-                description: 'Events of the form `event: snapshot` / `data: <MonitoringSnapshot JSON>` separated by a blank line.'
+                description: 'A `retry` line, then events of the form `id: <n>` / `event: snapshot` / `data: <MonitoringSnapshot JSON>`, each followed by a blank line.'
               example: |
-                event: snapshot
-                data: {"generatedAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f","fileName":"lecture-01.mp4","clientId":"android-7f3a","transferId":"dl-42","status":"active","statusCode":null,"errorCode":null,"rangeStart":null,"rangeEnd":null,"bytesExpected":52428800,"bytesSent":15728640,"startedAt":"2026-11-24T11:59:54+00:00","endedAt":null,"durationMs":7000,"averageBytesPerSecond":2246948.6,"currentBytesPerSecond":2097152.0}]}
+                retry: 2000
 
+                id: 4211
                 event: snapshot
-                data: {"generatedAt":"2026-11-24T12:00:02+00:00","activeSessions":0,"totalBytesPerSecond":0.0,"transfers":[]}
+                data: {"generatedAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f","fileName":"lecture-01.mp4","clientId":"c_4be1a09f3d27","transferId":"dl-42","status":"active","statusCode":null,"errorCode":null,"rangeStart":null,"rangeEnd":null,"bytesExpected":52428800,"bytesSent":15728640,"startedAt":"2026-11-24T11:59:54+00:00","endedAt":null,"durationMs":7000,"averageBytesPerSecond":2246948.6,"currentBytesPerSecond":2097152.0}],"windows":[{"seconds":5,"coveredSeconds":5.0,"bytesSent":10485760,"averageBytesPerSecond":2097152.0,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":1,"sessionsStarted":0,"completed":0,"interrupted":0,"failed":0,"errorRate":0.0},{"seconds":60,"coveredSeconds":60.0,"bytesSent":104857600,"averageBytesPerSecond":1747626.7,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":2,"sessionsStarted":4,"completed":2,"interrupted":1,"failed":1,"errorRate":0.25}]}
+
+                id: 4212
+                event: snapshot
+                data: {"generatedAt":"2026-11-24T12:00:02+00:00","activeSessions":0,"totalBytesPerSecond":0.0,"transfers":[],"windows":[{"seconds":5,"coveredSeconds":5.0,"bytesSent":8388608,"averageBytesPerSecond":1677721.6,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":1,"sessionsStarted":0,"completed":1,"interrupted":0,"failed":0,"errorRate":0.0},{"seconds":60,"coveredSeconds":60.0,"bytesSent":104857600,"averageBytesPerSecond":1747626.7,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":2,"sessionsStarted":4,"completed":3,"interrupted":1,"failed":1,"errorRate":0.2}]}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
@@ -559,7 +569,7 @@ paths:
                 type: string
               example: |
                 id,transferId,clientId,fileName,status,statusCode,errorCode,rangeStart,rangeEnd,bytesExpected,bytesSent,startedAt,endedAt,durationMs,averageBytesPerSecond
-                6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f,dl-42,android-7f3a,lecture-01.mp4,completed,200,,,,52428800,52428800,2026-11-24T11:59:54.0000000+00:00,2026-11-24T12:00:19.0000000+00:00,25000,2097152.0
+                6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f,dl-42,c_4be1a09f3d27,lecture-01.mp4,completed,200,,,,52428800,52428800,2026-11-24T11:59:54.0000000+00:00,2026-11-24T12:00:19.0000000+00:00,25000,2097152.0
             application/json:
               schema:
                 type: array
@@ -609,7 +619,7 @@ components:
       schema:
         type: string
         maxLength: 64
-      example: android-7f3a
+      example: c_4be1a09f3d27
     TransferId:
       name: X-Transfer-Id
       in: header
@@ -818,7 +828,7 @@ components:
       value:
         - id: 0b7e5a1c-2d3f-4e5a-9b8c-7d6e5f4a3b2c
           fileName: archive-2gb.zip
-          clientId: android-7f3a
+          clientId: c_4be1a09f3d27
           transferId: dl-43
           status: active
           statusCode: null
@@ -834,7 +844,7 @@ components:
           currentBytesPerSecond: 2490368.0
         - id: 6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
           fileName: lecture-01.mp4
-          clientId: android-7f3a
+          clientId: c_4be1a09f3d27
           transferId: dl-42
           status: completed
           statusCode: 200
@@ -853,7 +863,7 @@ components:
       value:
         id: 0b7e5a1c-2d3f-4e5a-9b8c-7d6e5f4a3b2c
         fileName: archive-2gb.zip
-        clientId: android-7f3a
+        clientId: c_4be1a09f3d27
         transferId: dl-43
         status: active
         statusCode: null
@@ -872,7 +882,7 @@ components:
       value:
         id: 6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f
         fileName: lecture-01.mp4
-        clientId: android-7f3a
+        clientId: c_4be1a09f3d27
         transferId: dl-42
         status: completed
         statusCode: 200
@@ -891,7 +901,7 @@ components:
       value:
         id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
         fileName: lecture-01.mp4
-        clientId: android-7f3a
+        clientId: c_4be1a09f3d27
         transferId: dl-42
         status: interrupted
         statusCode: 206
@@ -910,7 +920,7 @@ components:
       value:
         id: 1d2c3b4a-5f6e-4d7c-9b8a-0f1e2d3c4b5a
         fileName: lecture-99.mp4
-        clientId: android-7f3a
+        clientId: c_4be1a09f3d27
         transferId: null
         status: failed
         statusCode: 404
@@ -1023,7 +1033,10 @@ components:
         clientId:
           type: string
           nullable: true
-          description: Value of `X-Client-Id`, if sent.
+          description: >-
+            Pseudonym of the `X-Client-Id` the client sent (`c_` + 12 hexadecimal characters of an HMAC-SHA-256 with
+            the server's secret key), or null. The same id gives the same pseudonym while the key is unchanged, so
+            sessions of one client can be grouped; the id itself never leaves the server (BA 2.8).
         transferId:
           type: string
           nullable: true
@@ -1147,7 +1160,7 @@ components:
     MonitoringSnapshot:
       type: object
       description: Payload of every `snapshot` event of the live stream.
-      required: [generatedAt, activeSessions, totalBytesPerSecond, transfers]
+      required: [generatedAt, activeSessions, totalBytesPerSecond, transfers, windows]
       properties:
         generatedAt:
           type: string
@@ -1164,6 +1177,71 @@ components:
           description: Active sessions, oldest first.
           items:
             $ref: '#/components/schemas/Session'
+        windows:
+          type: array
+          description: Sliding-window aggregates ending at `generatedAt`, the last 5 s first, then the last 60 s.
+          items:
+            $ref: '#/components/schemas/MonitoringWindow'
+
+    MonitoringWindow:
+      type: object
+      description: >-
+        Aggregates of one sliding time window, computed on the server from the per-second samples as they arrive.
+        Right after the server starts, `coveredSeconds` is shorter than `seconds`.
+      required: [seconds, coveredSeconds, bytesSent, averageBytesPerSecond, peakBytesPerSecond,
+                 p95SessionBytesPerSecond, peakActiveSessions, sessionsStarted, completed, interrupted, failed, errorRate]
+      properties:
+        seconds:
+          type: integer
+          enum: [5, 60]
+          description: Length of the window.
+        coveredSeconds:
+          type: number
+          minimum: 0
+          description: Measured time inside the window.
+        bytesSent:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bytes sent in the window, including sessions that already ended.
+        averageBytesPerSecond:
+          type: number
+          minimum: 0
+          description: '`bytesSent` divided by `coveredSeconds`.'
+        peakBytesPerSecond:
+          type: number
+          minimum: 0
+          description: Highest one-second throughput of the server in the window.
+        p95SessionBytesPerSecond:
+          type: number
+          minimum: 0
+          description: 95th percentile (nearest rank) of the one-second speeds of single sessions in the window.
+        peakActiveSessions:
+          type: integer
+          minimum: 0
+          description: Largest number of simultaneous sessions in the window.
+        sessionsStarted:
+          type: integer
+          format: int64
+          minimum: 0
+        completed:
+          type: integer
+          format: int64
+          minimum: 0
+        interrupted:
+          type: integer
+          format: int64
+          minimum: 0
+        failed:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Includes requests refused before any data was sent.
+        errorRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: '`failed` divided by the sessions that ended in the window (0 when none ended).'
 
     MonitoringSettings:
       type: object

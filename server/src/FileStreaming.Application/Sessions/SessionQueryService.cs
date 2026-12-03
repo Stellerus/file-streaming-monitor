@@ -1,6 +1,7 @@
 using FileStreaming.Application.Common;
 using FileStreaming.Application.Contracts;
 using FileStreaming.Application.Monitoring;
+using FileStreaming.Application.Privacy;
 using FileStreaming.Domain;
 
 namespace FileStreaming.Application.Sessions;
@@ -10,7 +11,11 @@ namespace FileStreaming.Application.Sessions;
 /// live byte counters of active sessions, so an active session always shows its current progress.
 /// </summary>
 public sealed class SessionQueryService(
-    ISessionJournal journal, IActiveSessionRegistry active, MonitoringPipeline pipeline, TimeProvider time)
+    ISessionJournal journal,
+    IActiveSessionRegistry active,
+    MonitoringPipeline pipeline,
+    IClientIdMasker masker,
+    TimeProvider time)
 {
     /// <summary>Page size when the client does not send "limit".</summary>
     public const int DefaultLimit = 100;
@@ -22,7 +27,7 @@ public sealed class SessionQueryService(
     public async Task<Result<SessionDto>> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var session = active.Find(id) ?? await journal.FindAsync(id, cancellationToken);
-        return session is null ? AppErrors.SessionNotFound(id) : SessionMapper.ToDto(session, time.GetUtcNow());
+        return session is null ? AppErrors.SessionNotFound(id) : SessionMapper.ToDto(session, time.GetUtcNow(), masker);
     }
 
     /// <summary>Sessions, newest first, with offset pagination (X-Total-Count = number of matches).</summary>
@@ -50,7 +55,7 @@ public sealed class SessionQueryService(
         var now = time.GetUtcNow();
 
         // Stored rows of active sessions are written at start; the registry has their live counters.
-        var dtos = items.Select(s => SessionMapper.ToDto(active.Find(s.Id) ?? s, now)).ToList();
+        var dtos = items.Select(s => SessionMapper.ToDto(active.Find(s.Id) ?? s, now, masker)).ToList();
         return new Page<SessionDto>(dtos, total);
     }
 
@@ -96,5 +101,5 @@ public static class StatisticsRules
     /// Share of failed sessions among ended ones (active sessions are not counted; interrupted ones are not errors),
     /// rounded to four decimals. 0 when nothing has ended yet.
     /// </summary>
-    public static double ErrorRate(int failed, int ended) => ended == 0 ? 0 : Math.Round((double)failed / ended, 4);
+    public static double ErrorRate(long failed, long ended) => ended == 0 ? 0 : Math.Round((double)failed / ended, 4);
 }

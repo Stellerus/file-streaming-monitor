@@ -1,4 +1,5 @@
 using FileStreaming.Application.Contracts;
+using FileStreaming.Application.Privacy;
 using FileStreaming.Domain;
 
 namespace FileStreaming.Application.Sessions;
@@ -9,14 +10,17 @@ public static class SessionMapper
     /// <summary>Read model of <paramref name="session"/> at time <paramref name="now"/> (durations of active sessions grow).</summary>
     /// <param name="session">The session.</param>
     /// <param name="now">Current time.</param>
-    /// <param name="clientId">Client id to show; by default the stored one (the stream may pass a masked value).</param>
-    public static SessionDto ToDto(TransferSession session, DateTimeOffset now, string? clientId = null)
+    /// <param name="masker">
+    /// Pseudonymises the client id. Every read model goes through here, so the id a client sent never leaves the
+    /// server: not in the API, the export or the live stream (only the journal keeps it, BA 2.8).
+    /// </param>
+    public static SessionDto ToDto(TransferSession session, DateTimeOffset now, IClientIdMasker masker)
     {
         var end = session.End;
         return new SessionDto(
             session.Id,
             session.FileName,
-            clientId ?? session.ClientId,
+            masker.Mask(session.ClientId),
             session.TransferId,
             session.Status,
             end?.StatusCode,

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "MonitoringSettingsUpdate.schema.json",
   "title": "MonitoringSettingsUpdate",
-  "x-api-version": "1.1.0",
+  "x-api-version": "1.2.0",
   "type": "object",
   "required": [
     "enabled"

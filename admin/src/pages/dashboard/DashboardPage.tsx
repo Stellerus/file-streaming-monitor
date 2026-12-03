@@ -5,7 +5,7 @@ import { useAsync } from '@/shared/hooks/useAsync';
 import { useInterval } from '@/shared/hooks/useInterval';
 import { formatBytes, formatPercent, formatSpeed, progressFraction } from '@/shared/lib/format';
 import { liveSnapshotAtom, liveStatusAtom, throughputHistoryAtom } from '@/shared/state/live';
-import type { Session } from '@/shared/api/types';
+import type { MonitoringWindow, Session } from '@/shared/api/types';
 import {
   Card,
   DataTable,
@@ -43,7 +43,50 @@ const LIVE_COLUMNS: readonly Column<Session, LiveColumn>[] = [
   { key: 'speed', header: 'Speed', render: (s) => formatSpeed(s.currentBytesPerSecond), align: 'right' },
 ];
 
-/** W1 Dashboard (US-4.1): live load from the event stream + totals from /api/admin/stats every 10 s. */
+/** One line of the sliding-windows table: a metric with its value in the last 5 s and in the last minute. */
+interface WindowMetric {
+  name: string;
+  value: (w: MonitoringWindow) => string;
+}
+
+const WINDOW_METRICS: readonly WindowMetric[] = [
+  { name: 'Average speed', value: (w) => formatSpeed(w.averageBytesPerSecond) },
+  { name: 'Peak speed', value: (w) => formatSpeed(w.peakBytesPerSecond) },
+  { name: 'Speed per session, p95', value: (w) => formatSpeed(w.p95SessionBytesPerSecond) },
+  { name: 'Peak concurrent transfers', value: (w) => String(w.peakActiveSessions) },
+  { name: 'Sessions started', value: (w) => String(w.sessionsStarted) },
+  { name: 'Completed', value: (w) => String(w.completed) },
+  { name: 'Interrupted', value: (w) => String(w.interrupted) },
+  { name: 'Failed', value: (w) => String(w.failed) },
+  { name: 'Error rate', value: (w) => formatPercent(w.errorRate) },
+];
+
+function windowName(seconds: number): string {
+  return seconds >= 60 ? (seconds === 60 ? 'Last minute' : `Last ${seconds / 60} min`) : `Last ${seconds} s`;
+}
+
+/** Columns: the metric, then one column per window (the server sends the shortest window first). */
+function windowColumns(windows: readonly MonitoringWindow[]): Column<WindowMetric, string>[] {
+  return [
+    { key: 'metric', header: 'Metric', render: (m) => m.name },
+    ...windows.map((w) => ({
+      key: String(w.seconds),
+      header: windowName(w.seconds),
+      render: (m: WindowMetric) => m.value(w),
+      align: 'right' as const,
+    })),
+  ];
+}
+
+function ended(w: MonitoringWindow): number {
+  return w.completed + w.interrupted + w.failed;
+}
+
+/**
+ * W1 Dashboard (US-4.1). Everything that changes second by second comes from the event stream: active transfers,
+ * total speed and the sliding windows (last 5 s, last minute), which the server aggregates as events arrive.
+ * Totals since the start of the journal come from /api/admin/stats (database history), refreshed every 10 s.
+ */
 export function DashboardPage() {
   const snapshot = useAtomValue(liveSnapshotAtom);
   const liveStatus = useAtomValue(liveStatusAtom);
@@ -52,11 +95,15 @@ export function DashboardPage() {
 
   useInterval(stats.reload, 10_000);
 
+  const windows = snapshot?.windows ?? [];
+  const minute = windows.find((w) => w.seconds === 60);
+  const live = liveStatus === 'live';
+
   return (
     <>
       <PageHeader
         title="Dashboard"
-        description="Live server load (updated every second) and totals since the server started."
+        description="Live server load (updated every second), sliding windows of the last 5 s and the last minute, and totals of the session journal."
       />
 
       {stats.error && !stats.data ? (
@@ -68,34 +115,59 @@ export function DashboardPage() {
           <StatTile
             label="Active transfers"
             value={snapshot?.activeSessions ?? stats.data.activeSessions}
-            hint={liveStatus === 'live' ? 'live' : 'from statistics'}
+            hint={
+              live && minute
+                ? `live · peak ${minute.peakActiveSessions} in the last minute`
+                : 'from statistics'
+            }
           />
           <StatTile
             label="Total speed"
             value={formatSpeed(snapshot?.totalBytesPerSecond ?? stats.data.totalBytesPerSecond)}
+            hint={
+              minute ? `average ${formatSpeed(minute.averageBytesPerSecond)} over the last minute` : undefined
+            }
           />
+          {minute ? (
+            <StatTile
+              label="Error rate, last minute"
+              value={formatPercent(minute.errorRate)}
+              hint={`${minute.failed} failed of ${ended(minute)} ended`}
+              tone={minute.errorRate > 0.05 ? 'bad' : 'good'}
+            />
+          ) : (
+            <StatTile label="Error rate, last minute" value="—" hint="waiting for the live stream" />
+          )}
           <StatTile
-            label="Sessions"
+            label="Sessions in the journal"
             value={stats.data.sessionsTotal}
-            hint={`${stats.data.completed} completed · ${stats.data.interrupted} interrupted`}
-          />
-          <StatTile
-            label="Error rate"
-            value={formatPercent(stats.data.errorRate)}
-            hint={`${stats.data.failed} failed`}
-            tone={stats.data.errorRate > 0.05 ? 'bad' : 'good'}
+            hint={`${stats.data.completed} completed · ${stats.data.interrupted} interrupted · ${stats.data.failed} failed · error rate ${formatPercent(stats.data.errorRate)}`}
+            tone={stats.data.errorRate > 0.05 ? 'bad' : 'neutral'}
           />
         </div>
       )}
 
       <div className={styles.grid}>
-        <Card title="Throughput, last minute">
-          <Sparkline
-            points={history.map((p) => ({ time: p.time, value: p.bytesPerSecond }))}
-            label="Total speed"
-            format={formatSpeed}
-          />
-        </Card>
+        <div className={styles.column}>
+          <Card title="Throughput, last minute">
+            <Sparkline
+              points={history.map((p) => ({ time: p.time, value: p.bytesPerSecond }))}
+              label="Total speed"
+              format={formatSpeed}
+            />
+          </Card>
+
+          {windows.length > 0 && (
+            <Card title="Sliding windows">
+              <DataTable
+                caption="Aggregates of the last 5 seconds and the last minute, computed by the server"
+                columns={windowColumns(windows)}
+                rows={WINDOW_METRICS}
+                rowKey={(m) => m.name}
+              />
+            </Card>
+          )}
+        </div>
 
         <Card
           title="Transfers in progress"

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using FileStreaming.Application.Export;
 using FileStreaming.Application.Monitoring;
 using FileStreaming.Application.Sessions;
@@ -6,7 +7,10 @@ using FileStreaming.Application.Sessions;
 /// <summary>Administrator and researcher endpoints, all behind the admin token (US-4.1–4.3, US-5.2, US-5.3, US-6.5).</summary>
 public static class AdminEndpoints
 {
-    private static readonly byte[] EventPrefix = "event: snapshot\ndata: "u8.ToArray();
+    // After a lost connection the browser waits this long before it reconnects (EventSource "retry" field).
+    private const int ReconnectDelayMs = 2000;
+
+    private static readonly byte[] StreamPreamble = Encoding.UTF8.GetBytes($"retry: {ReconnectDelayMs}\n\n");
     private static readonly byte[] EventSuffix = "\n\n"u8.ToArray();
 
     /// <summary>Maps /api/admin/*.</summary>
@@ -70,7 +74,9 @@ public static class AdminEndpoints
         });
     }
 
-    // Server-Sent Events: the current snapshot right away, then one per second (NFR-06).
+    // Server-Sent Events: the reconnect delay, the current snapshot right away, then one per second (NFR-06).
+    // Every snapshot is complete, so a client that reconnects needs no replay: Last-Event-ID is not needed and the
+    // first event after a reconnect is simply the latest snapshot.
     private static async Task StreamAsync(HttpContext http, ISnapshotFeed feed, MonitoringPipeline pipeline)
     {
         var cancel = http.RequestAborted;
@@ -81,10 +87,16 @@ public static class AdminEndpoints
         using var subscription = feed.Subscribe();
         try
         {
-            await WriteFrameAsync(http, pipeline.CurrentFrame(), cancel);
+            await http.Response.Body.WriteAsync(StreamPreamble, cancel);
+            var first = pipeline.CurrentFrame();
+            await WriteFrameAsync(http, first, cancel);
             await foreach (var frame in subscription.ReadAllAsync(cancel))
             {
-                await WriteFrameAsync(http, frame, cancel);
+                // The subscription opened before the first frame was taken, so it may repeat that frame.
+                if (frame.Sequence > first.Sequence)
+                {
+                    await WriteFrameAsync(http, frame, cancel);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -95,9 +107,11 @@ public static class AdminEndpoints
 
     private static async Task WriteFrameAsync(HttpContext http, SnapshotFrame frame, CancellationToken cancel)
     {
-        // The JSON was serialised once for all subscribers; each stream only copies bytes.
+        // The JSON was serialised once for all subscribers; each stream only copies bytes. The sequence number is
+        // the event id, so a client can see whether it missed snapshots (a slow client only gets the newest ones).
         var body = http.Response.Body;
-        await body.WriteAsync(EventPrefix, cancel);
+        await body.WriteAsync(Encoding.ASCII.GetBytes(
+            string.Create(CultureInfo.InvariantCulture, $"id: {frame.Sequence}\nevent: snapshot\ndata: ")), cancel);
         await body.WriteAsync(frame.Json, cancel);
         await body.WriteAsync(EventSuffix, cancel);
         await body.FlushAsync(cancel);

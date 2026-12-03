@@ -22,7 +22,7 @@ function session(i: number, fileName: string, status: 'completed' | 'failed' | '
   return {
     id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
     fileName,
-    clientId: 'android-7f3a',
+    clientId: 'c_4be1a09f3d27',
     transferId: `dl-${i}`,
     status,
     statusCode: status === 'failed' ? 404 : status === 'active' ? null : 200,
@@ -90,6 +90,19 @@ export async function mockApi(page: Page): Promise<MockApi> {
       constructor(url: string | URL) {
         super();
         this.url = String(url);
+        const state = window as unknown as { __streamsOpened?: number; __streamFailures?: number };
+        state.__streamsOpened = (state.__streamsOpened ?? 0) + 1;
+        if ((state.__streamFailures ?? 0) > 0) {
+          // Like a reconnection answered with HTTP 502 by the proxy: the browser closes the EventSource for good.
+          state.__streamFailures = (state.__streamFailures ?? 0) - 1;
+          setTimeout(() => {
+            this.readyState = 2;
+            const error = new Event('error');
+            this.onerror?.(error);
+            this.dispatchEvent(error);
+          }, 50);
+          return;
+        }
         setTimeout(() => {
           if (this.readyState === 2) return;
           this.readyState = 1;
@@ -98,6 +111,36 @@ export async function mockApi(page: Page): Promise<MockApi> {
             activeSessions: 1,
             totalBytesPerSecond: 2_000_000,
             transfers: [transfer],
+            windows: [
+              {
+                seconds: 5,
+                coveredSeconds: 5,
+                bytesSent: 10_000_000,
+                averageBytesPerSecond: 2_000_000,
+                peakBytesPerSecond: 2_100_000,
+                p95SessionBytesPerSecond: 2_050_000,
+                peakActiveSessions: 1,
+                sessionsStarted: 0,
+                completed: 0,
+                interrupted: 0,
+                failed: 0,
+                errorRate: 0,
+              },
+              {
+                seconds: 60,
+                coveredSeconds: 60,
+                bytesSent: 90_000_000,
+                averageBytesPerSecond: 1_500_000,
+                peakBytesPerSecond: 2_100_000,
+                p95SessionBytesPerSecond: 2_050_000,
+                peakActiveSessions: 2,
+                sessionsStarted: 10,
+                completed: 9,
+                interrupted: 0,
+                failed: 1,
+                errorRate: 0.1,
+              },
+            ],
           };
           this.dispatchEvent(new MessageEvent('snapshot', { data: JSON.stringify(snapshot) }));
         }, 50);
@@ -132,10 +175,40 @@ export async function mockApi(page: Page): Promise<MockApi> {
           activeSessions: 1,
           totalBytesPerSecond: 2_000_000,
           transfers: [sessions[0]],
+          windows: [
+            {
+              seconds: 5,
+              coveredSeconds: 5,
+              bytesSent: 10_000_000,
+              averageBytesPerSecond: 2_000_000,
+              peakBytesPerSecond: 2_100_000,
+              p95SessionBytesPerSecond: 2_050_000,
+              peakActiveSessions: 1,
+              sessionsStarted: 0,
+              completed: 0,
+              interrupted: 0,
+              failed: 0,
+              errorRate: 0,
+            },
+            {
+              seconds: 60,
+              coveredSeconds: 60,
+              bytesSent: 90_000_000,
+              averageBytesPerSecond: 1_500_000,
+              peakBytesPerSecond: 2_100_000,
+              p95SessionBytesPerSecond: 2_050_000,
+              peakActiveSessions: 2,
+              sessionsStarted: 10,
+              completed: 9,
+              interrupted: 0,
+              failed: 1,
+              errorRate: 0.1,
+            },
+          ],
         };
         return route.fulfill({
           contentType: 'text/event-stream',
-          body: `event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`,
+          body: `retry: 2000\n\nid: 1\nevent: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`,
         });
       }
       if (path === '/api/admin/stats') {

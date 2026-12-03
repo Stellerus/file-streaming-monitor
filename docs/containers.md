@@ -92,7 +92,7 @@ Optimisations, each compared in the measurements with `server/Dockerfile.baselin
 | | |
 |---|---|
 | Purpose | Serves the built React SPA and proxies its `/api` calls to the server |
-| Build stage | `node:22-alpine` — `npm ci` from the lock file, type check, `vite build` |
+| Build stage | `node:26-alpine` (Node.js 26 LTS, the same as in CI and on the development PC) — `npm ci` from the lock file, type check, `vite build` |
 | Runtime base | `nginxinc/nginx-unprivileged:1.27-alpine` |
 | Why this base | The SPA is static files after the build, so a web server is all that is needed at run time. The official unprivileged nginx variant runs as a non-root user on port 8080 and renders configuration templates with `envsubst` at start-up (`API_UPSTREAM`). Alpine keeps it small |
 | Health check | `wget -q --spider http://127.0.0.1:8080/healthz` |
@@ -132,7 +132,7 @@ Set in `.env` (template: [`.env.example`](../.env.example)); every variable is o
 | Variable | Default | Passed to the server as | Meaning |
 |---|---|---|---|
 | `ADMIN_TOKEN` | empty | `Admin__Token` | Administrator token. Empty: a temporary token is generated and printed in the log (development only) |
-| `CLIENT_ID_KEY` | empty | `Privacy__ClientIdKey` | Key for pseudonyms of client ids in logs (HMAC-SHA-256). Empty: random key per start |
+| `CLIENT_ID_KEY` | empty | `Privacy__ClientIdKey` | Key for pseudonyms of client ids in the API, exports, the live stream and logs (HMAC-SHA-256). Empty: random key per start, so pseudonyms change after a restart |
 | `TRUSTED_PROXY_NETWORKS` | `172.16.0.0/12` | `Proxy__KnownNetworks` | Networks whose `X-Forwarded-For` is trusted (the nginx of `admin` on the Docker network) |
 | `ADMIN_RATE_LIMIT` | `300` | `RateLimit__AdminPermitPerMinute` | Requests per minute and client IP to `/api/admin/*` |
 | `MONITORING_ENABLED` | `true` | `Monitoring__Enabled` | Session tracking at start-up; `false` = plain-HTTP baseline of the experiments |

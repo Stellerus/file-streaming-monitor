@@ -18,7 +18,12 @@ test('sign-in form validates the token and opens the live dashboard', async ({ p
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByTestId('live-status')).toHaveText(/Live/);
   await expect(page.getByRole('cell', { name: 'archive.zip' })).toBeVisible();
-  await expect(page.getByText('25 %')).toBeVisible();
+  await expect(page.getByText('error rate 25 %')).toBeVisible(); // journal totals from /api/admin/stats
+  // Sliding windows from the stream: error rate of the last minute and the windows table.
+  await expect(page.getByText('1 failed of 10 ended')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Last 5 s' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Last minute' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Speed per session, p95' })).toBeVisible();
 });
 
 test('sessions can be searched, filtered, sorted and opened', async ({ page, isMobile }) => {
@@ -47,6 +52,23 @@ test('sessions can be searched, filtered, sorted and opened', async ({ page, isM
 
   await page.goto('/sessions/unknown-id');
   await expect(page.getByText('Session not found.')).toBeVisible();
+});
+
+test('the dashboard opens a new live stream by itself after the old one was closed by an HTTP error', async ({
+  page,
+}) => {
+  // The first stream fails as during a server restart behind nginx (502): EventSource gives up for good.
+  await page.addInitScript(() => {
+    (window as unknown as { __streamFailures: number }).__streamFailures = 1;
+  });
+  await mockApi(page);
+  await signIn(page);
+
+  await expect(page.getByTestId('live-status')).toHaveText(/Live/);
+  await expect(page.getByRole('cell', { name: 'archive.zip' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __streamsOpened: number }).__streamsOpened)).toBe(
+    2,
+  );
 });
 
 test('a token rejected by the server (401) signs the user out with a reason', async ({ page }) => {

@@ -56,8 +56,25 @@ public class AdminApiTests(StorageFactory factory) : IClassFixture<StorageFactor
         Assert.Equal(100, session.BytesExpected);
         Assert.Equal(0, session.RangeStart);
         Assert.Equal(99, session.RangeEnd);
-        Assert.Equal("test-client", session.ClientId);
+        Assert.Matches("^c_[0-9a-f]{12}$", session.ClientId); // pseudonym, never the id the client sent
         Assert.Equal("transfer-1", session.TransferId);
+    }
+
+    [Fact]
+    public async Task Client_id_sent_by_a_client_never_appears_in_admin_responses()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/files/sample.bin/content");
+        request.Headers.Add("X-Client-Id", "android-secret-id");
+        var download = await Anonymous.SendAsync(request);
+        await WaitForFinishedSession(Guid.Parse(download.Headers.GetValues("X-Session-Id").Single()));
+
+        var bodies = await Task.WhenAll(
+            Admin.GetStringAsync("/api/admin/sessions"),
+            Admin.GetStringAsync("/api/admin/export/sessions?format=csv"),
+            Admin.GetStringAsync("/api/admin/export/sessions?format=json"));
+
+        Assert.All(bodies, body => Assert.DoesNotContain("android-secret-id", body));
+        Assert.Contains("\"clientId\":\"c_", bodies[0]);
     }
 
     [Fact]
@@ -178,12 +195,19 @@ public class AdminApiTests(StorageFactory factory) : IClassFixture<StorageFactor
         Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
 
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cancel.Token));
+        var retryLine = await reader.ReadLineAsync(cancel.Token);
+        var blankLine = await reader.ReadLineAsync(cancel.Token);
+        var idLine = await reader.ReadLineAsync(cancel.Token);
         var eventLine = await reader.ReadLineAsync(cancel.Token);
         var dataLine = await reader.ReadLineAsync(cancel.Token);
 
+        Assert.Equal("retry: 2000", retryLine);
+        Assert.Equal("", blankLine);
+        Assert.Matches("^id: [0-9]+$", idLine);
         Assert.Equal("event: snapshot", eventLine);
         Assert.StartsWith("data: {", dataLine);
         Assert.Contains("\"activeSessions\"", dataLine);
+        Assert.Contains("\"windows\":[{\"seconds\":5,", dataLine);
     }
 
     private async Task<SessionDto> WaitForFinishedSession(Guid id)

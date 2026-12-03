@@ -2,7 +2,7 @@
 
 REST API of the File Streaming Monitor server: file catalog, file delivery with HTTP byte ranges (pause,
 resume, video seeking), per-transfer session metrics, live monitoring and export of experiment data.
-**Current version: 1.1.0** ([changelog](CHANGELOG.md)).
+**Current version: 1.2.0** ([changelog](CHANGELOG.md)).
 
 ## Contents
 
@@ -40,7 +40,7 @@ resume, video seeking), per-transfer session metrics, live monitoring and export
 * **Time** ISO 8601 with offset, UTC. **Units** bytes, bytes per second, milliseconds.
 * **Errors** always `application/problem+json` with a stable `code` ([errors](guides/errors.md)).
 * **Client headers** `X-Client-Id` (installation) and `X-Transfer-Id` (one logical download) are optional and
-  stored with the session.
+  stored with the session. Responses show the client id only as a pseudonym (`c_` + 12 hex characters).
 
 ## Folder structure
 

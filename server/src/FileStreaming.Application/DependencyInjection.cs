@@ -26,6 +26,8 @@ public static class DependencyInjection
         // Real-time module: ingestion → processing → serving.
         services.AddSingleton<TransferCounters>();
         services.AddSingleton<ThroughputSampler>();
+        services.AddSingleton<SlidingWindowAggregator>();
+        services.AddSingleton<IMetricsSampleObserver>(sp => sp.GetRequiredService<SlidingWindowAggregator>());
         services.AddSingleton<SnapshotBuilder>();
         services.AddSingleton<MonitoringPipeline>();
         services.AddSingleton<MonitoringSwitch>();

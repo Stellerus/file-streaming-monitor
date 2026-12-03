@@ -6,7 +6,10 @@ namespace FileStreaming.Application.Contracts;
 /// <summary>One file of the catalog (GET /api/files).</summary>
 public sealed record FileItem(string Name, long SizeBytes, string ContentType, DateTimeOffset ModifiedAt);
 
-/// <summary>One transfer session as the administrator sees it (GET /api/admin/sessions).</summary>
+/// <summary>
+/// One transfer session as the administrator sees it (GET /api/admin/sessions, export, live stream).
+/// <see cref="ClientId"/> is always the pseudonym of the id the client sent, never the id itself.
+/// </summary>
 public sealed record SessionDto(
     Guid Id,
     string FileName,
@@ -48,7 +51,35 @@ public sealed record MonitoringSnapshot(
     DateTimeOffset GeneratedAt,
     int ActiveSessions,
     double TotalBytesPerSecond,
-    IReadOnlyList<SessionDto> Transfers);
+    IReadOnlyList<SessionDto> Transfers,
+    IReadOnlyList<MonitoringWindow> Windows);
+
+/// <summary>Aggregates of one sliding time window of the live stream (the last 5 s, the last 60 s).</summary>
+/// <param name="Seconds">Length of the window.</param>
+/// <param name="CoveredSeconds">Measured time inside the window; shorter than the window right after start-up.</param>
+/// <param name="BytesSent">Bytes sent in the window, including sessions that already ended.</param>
+/// <param name="AverageBytesPerSecond">Bytes sent divided by the covered time.</param>
+/// <param name="PeakBytesPerSecond">Highest one-second throughput in the window.</param>
+/// <param name="P95SessionBytesPerSecond">95th percentile of the per-second speeds of single sessions in the window.</param>
+/// <param name="PeakActiveSessions">Largest number of simultaneous sessions in the window.</param>
+/// <param name="SessionsStarted">Sessions started in the window.</param>
+/// <param name="Completed">Sessions completed in the window.</param>
+/// <param name="Interrupted">Sessions interrupted in the window.</param>
+/// <param name="Failed">Sessions failed in the window, including refused requests.</param>
+/// <param name="ErrorRate">Failed divided by ended sessions of the window (0 when none ended).</param>
+public sealed record MonitoringWindow(
+    int Seconds,
+    double CoveredSeconds,
+    long BytesSent,
+    double AverageBytesPerSecond,
+    double PeakBytesPerSecond,
+    double P95SessionBytesPerSecond,
+    int PeakActiveSessions,
+    long SessionsStarted,
+    long Completed,
+    long Interrupted,
+    long Failed,
+    double ErrorRate);
 
 /// <summary>State of the monitoring switch.</summary>
 public sealed record MonitoringSettings(bool Enabled);

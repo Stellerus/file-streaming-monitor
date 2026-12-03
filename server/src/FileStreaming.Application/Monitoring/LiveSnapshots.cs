@@ -11,16 +11,10 @@ public sealed class MonitoringOptions
 {
     /// <summary>Session tracking at start-up (environment variable Monitoring__Enabled). Off = baseline E-0.</summary>
     public bool Enabled { get; set; } = true;
-
-    /// <summary>
-    /// Replace client ids in the live stream with pseudonyms (<see cref="IClientIdMasker"/>). Off by default in this
-    /// version; the stream already documents clientId as an opaque value, so switching it on does not break clients.
-    /// </summary>
-    public bool MaskClientIdInStream { get; set; }
 }
 
 /// <summary>
-/// One snapshot ready to be sent: a sequence number (future SSE "id:" field), the snapshot and its JSON,
+/// One snapshot ready to be sent: a sequence number (the SSE "id:" field), the snapshot and its JSON,
 /// serialised once for all subscribers.
 /// </summary>
 /// <param name="Sequence">Increasing number of the frame.</param>
@@ -51,22 +45,24 @@ public interface ISnapshotFeed
     ISnapshotSubscription Subscribe();
 }
 
-/// <summary>Builds the live snapshot from a sample and the active sessions.</summary>
+/// <summary>Builds the live snapshot from a sample, the active sessions and the sliding-window aggregates.</summary>
 public sealed class SnapshotBuilder(
-    IActiveSessionRegistry active, IClientIdMasker masker, MonitoringOptions options, TimeProvider time)
+    IActiveSessionRegistry active, SlidingWindowAggregator windows, IClientIdMasker masker, TimeProvider time)
 {
     /// <summary>
     /// Snapshot at the end of <paramref name="sample"/>. Without a sample (before the first tick) the total speed is 0.
     /// The total speed comes from the global byte counter, so it includes sessions that ended during the interval.
+    /// Client ids are pseudonyms: the stream reaches every open browser and may be shown on a projector.
     /// </summary>
     public MonitoringSnapshot Build(MetricsSample? sample)
     {
         var now = sample?.At ?? time.GetUtcNow();
         var transfers = active.Snapshot()
-            .Select(s => SessionMapper.ToDto(s, now, options.MaskClientIdInStream ? masker.Mask(s.ClientId) : null))
+            .Select(s => SessionMapper.ToDto(s, now, masker))
             .ToList();
 
-        return new MonitoringSnapshot(now, transfers.Count, Math.Round(sample?.TotalBytesPerSecond ?? 0, 1), transfers);
+        return new MonitoringSnapshot(
+            now, transfers.Count, Math.Round(sample?.TotalBytesPerSecond ?? 0, 1), transfers, windows.Current());
     }
 }
 

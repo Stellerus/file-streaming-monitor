@@ -66,6 +66,21 @@ public class SessionQueryServiceTests
     }
 
     [Fact]
+    public async Task Client_ids_are_pseudonyms_in_lists_and_single_sessions_but_kept_in_the_journal()
+    {
+        var app = new TestServices();
+        var session = await app.CompletedAsync(clientId: "android-7f3a91c2");
+
+        var listed = Assert.Single((await app.Queries.ListAsync(null, null, null)).Value.Items);
+        var single = (await app.Queries.GetAsync(session.Id)).Value;
+        var stored = await app.Journal.FindAsync(session.Id);
+
+        Assert.Equal(app.Masker.Mask("android-7f3a91c2"), listed.ClientId);
+        Assert.Equal(listed.ClientId, single.ClientId);
+        Assert.Equal("android-7f3a91c2", stored!.ClientId);
+    }
+
+    [Fact]
     public async Task Ended_session_is_read_from_the_journal_and_unknown_id_is_not_found()
     {
         var app = new TestServices();

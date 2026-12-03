@@ -16,22 +16,29 @@ export TOKEN=my-long-random-token        # PowerShell: $TOKEN = "my-long-random-
 curl -N -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/admin/monitoring/stream
 ```
 
-`-N` turns off buffering. You get one event at once and then one per second:
+`-N` turns off buffering. You get the reconnect delay, one event at once and then one per second:
 
 ```text
+retry: 2000
+
+id: 17
 event: snapshot
-data: {"generatedAt":"2026-11-24T12:00:01+00:00","activeSessions":0,"totalBytesPerSecond":0.0,"transfers":[]}
+data: {"generatedAt":"2026-11-24T12:00:01+00:00","activeSessions":0,"totalBytesPerSecond":0.0,"transfers":[],"windows":[{"seconds":5, … },{"seconds":60, … }]}
 ```
 
 In a second terminal, start a download (`curl -o NUL http://localhost:8080/api/files/archive.zip/content`
 on Windows, `-o /dev/null` elsewhere). The next events show it:
 
 ```text
+id: 18
 event: snapshot
 data: {"generatedAt":"…","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"fileName":"archive.zip","status":"active","bytesSent":15728640,"bytesExpected":300000000,"currentBytesPerSecond":2097152.0, … }]}
 ```
 
 Each `data` line is a `MonitoringSnapshot` (schema: [reference](../../reference/openapi.yaml), [JSON Schema](../../schemas/MonitoringSnapshot.schema.json)).
+`windows` holds the aggregates of the last 5 s and the last 60 s (average and peak speed, sessions started and
+ended, error rate — [`MonitoringWindow`](../../schemas/MonitoringWindow.schema.json)); `id` grows by one per
+snapshot, so a gap shows that your client skipped snapshots. Client ids appear only as pseudonyms (`c_…`).
 
 ## Step 2. Show it on a web page
 
@@ -109,7 +116,7 @@ curl -OJ -H "Authorization: Bearer $TOKEN" "http://localhost:8080/api/admin/expo
 
 ```csv
 id,transferId,clientId,fileName,status,statusCode,errorCode,rangeStart,rangeEnd,bytesExpected,bytesSent,startedAt,endedAt,durationMs,averageBytesPerSecond
-6f1c2d3e-…,dl-1,tutorial,archive.zip,completed,206,,120000000,299999999,180000000,180000000,2026-11-24T11:59:54.0000000+00:00,2026-11-24T12:01:20.0000000+00:00,86000,2093023.3
+6f1c2d3e-…,dl-1,c_9e0d41b7a2c5,archive.zip,completed,206,,120000000,299999999,180000000,180000000,2026-11-24T11:59:54.0000000+00:00,2026-11-24T12:01:20.0000000+00:00,86000,2093023.3
 ```
 
 Use `format=json` for the same data as a JSON array of `Session` objects. The CSV opens directly in

@@ -72,8 +72,8 @@ All errors leave the server as `application/problem+json` (RFC 9457) with a mach
 * Events are written with `LoggerMessage` source-generated methods with fixed event ids (1001 session started,
   1002 session ended, 1003 rejected, 2101 observer failure) and named properties: `SessionId`, `TransferId`,
   `FileName`, `Status`, `BytesSent`, `DurationMs`.
-* Client ids are never logged in clear: `HmacClientIdMasker` writes a stable pseudonym `c_<12 hex>`
-  (`CLIENT_ID_KEY`).
+* Client ids never leave the server in clear: logs, API responses, exports and the live stream contain only the
+  stable pseudonym `c_<12 hex>` written by `HmacClientIdMasker` (`CLIENT_ID_KEY`); only the journal keeps the id.
 
 ## Tests
 

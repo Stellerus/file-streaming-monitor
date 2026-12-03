@@ -11,6 +11,7 @@ export the data for experiments in a web app; end users download and play files 
 |---|---|---|---|
 | **Server (REST API)** | [`server/`](server) | C#, ASP.NET Core, .NET 9, EF Core + SQLite | **Back-end** ([docs/backend.md](docs/backend.md)) |
 | **Containers** | [`docker-compose.yml`](docker-compose.yml), `*/Dockerfile` | Docker, Docker Compose, nginx, Caddy | **Containerization** ([docs/containers.md](docs/containers.md)) |
+| **Real-time monitoring** | [`server/src/FileStreaming.Application/Monitoring`](server/src/FileStreaming.Application/Monitoring), [`admin/src/pages/dashboard`](admin/src/pages/dashboard) | Server-Sent Events, sliding windows, React | **Real-time analytics** ([docs/realtime.md](docs/realtime.md)) |
 | **API documentation** | [`docs/api/`](docs/api/README.md) | OpenAPI 3.0.3, Swagger UI, Redoc, Markdown | **API documentation** |
 | **Admin web app (SPA)** | [`admin/`](admin/README.md) | React 18, TypeScript, Vite, React Router, Jotai | **Front-end** |
 | Android client | [`android/`](android/README.md) | Kotlin, Jetpack Compose | Mobile client of the system |
@@ -32,7 +33,7 @@ docker compose ps                 # both services "healthy"
 * Android client: server address `http://<computer IP>:8080` (emulator: `http://10.0.2.2:8080`)
 
 Without Docker: `dotnet run --project server/src/FileStreaming.Server` (.NET 9 SDK) and
-`cd admin && npm install && npm run dev` (Node.js 20+, web app on <http://localhost:5173>).
+`cd admin && npm install && npm run dev` (Node.js 26 LTS, web app on <http://localhost:5173>).
 
 **No keys or passwords are stored in the repository.** The administrator token is read from `.env` (ignored by
 Git) or the `Admin__Token` environment variable; if it is not set, the server generates a temporary token at
@@ -66,6 +67,26 @@ start-up and prints it in the log.
 | Minimum RAM/CPU | [docs/containers.md → Minimum host resources](docs/containers.md#minimum-host-resources) | — |
 | Build time, sizes before/after optimisation, cold start | [docs/containers.md → Measurements](docs/containers.md#measurements), [`tools/measure_containers.sh`](tools/measure_containers.sh), [`server/Dockerfile.baseline`](server/Dockerfile.baseline) | GitHub Actions → CI → job `containers` → summary; locally `bash tools/measure_containers.sh` |
 
+## Real-time analytics: requirement map
+
+Full description: [docs/realtime.md](docs/realtime.md).
+
+| Claimed | Where | How to verify |
+|---|---|---|
+| Real events in near real time: bytes sent, session started, session ended — from real downloads | [`FileEndpoints.cs`](server/src/FileStreaming.Server/FileEndpoints.cs), [`CountingStream.cs`](server/src/FileStreaming.Server/Http/CountingStream.cs), [`TransferTracker.cs`](server/src/FileStreaming.Application/Sessions/TransferTracker.cs) | Start a download (`curl -o NUL --limit-rate 5M http://localhost:8080/api/files/<file>/content`): it appears on <http://localhost:3000> within a second |
+| Full event path documented (source → backend → channel → UI) | [docs/realtime.md → Event path](docs/realtime.md#event-path) | Diagram and step table with files |
+| Real-time data and target delay with reasoning (≤ 1 s, BA K3/NFR-06) | [docs/realtime.md → What is real-time](docs/realtime.md#what-is-real-time-and-how-fast) | — |
+| Event source and transfer format | [docs/realtime.md → Transfer format](docs/realtime.md#transfer-format), [OpenAPI `streamMonitoring`](docs/api/reference/openapi.yaml), [`MonitoringSnapshot`](docs/api/schemas/MonitoringSnapshot.schema.json) | `curl -N -H "Authorization: Bearer <token>" http://localhost:8080/api/admin/monitoring/stream` |
+| Real-time delivery channel (SSE) with `retry` and event `id` | [`AdminEndpoints.cs`](server/src/FileStreaming.Server/AdminEndpoints.cs) (`StreamAsync`), [`LiveFeed.cs`](server/src/FileStreaming.Infrastructure/Live/LiveFeed.cs) | Same curl command; integration test `Live_stream_sends_a_snapshot_event_at_once` |
+| Processing as events arrive: counting, per-session speed, sliding windows 5 s / 60 s (average, peak, p95, concurrency, outcomes, error rate) | [`Application/Monitoring`](server/src/FileStreaming.Application/Monitoring) — [`TransferCounters`](server/src/FileStreaming.Application/Monitoring/TransferCounters.cs), [`ThroughputSampler`](server/src/FileStreaming.Application/Monitoring/ThroughputSampler.cs), [`SlidingWindowAggregator`](server/src/FileStreaming.Application/Monitoring/SlidingWindowAggregator.cs) | Windows table on the dashboard; unit tests `SlidingWindowAggregatorTests`, `ThroughputSamplerTests` |
+| Processing isolated in a dedicated module; layered ingestion → processing → storage → serving | [`Application/Monitoring`](server/src/FileStreaming.Application/Monitoring), [`MonitoringPipeline`](server/src/FileStreaming.Application/Monitoring/LiveSnapshots.cs) | [docs/realtime.md → Architecture](docs/realtime.md#architecture-ingestion-processing-storage-serving) |
+| API for the current state | `GET /api/admin/stats`, `GET /api/admin/sessions?status=active`, first event of the stream | <http://localhost:8080/swagger> |
+| Dynamic visualisation without reload; message on lost connection | [`DashboardPage.tsx`](admin/src/pages/dashboard/DashboardPage.tsx), [`useLiveMonitoring.ts`](admin/src/features/live/useLiveMonitoring.ts), [`AppLayout.tsx`](admin/src/layouts/AppLayout.tsx) | `docker compose restart server` while the dashboard is open: "Reconnecting…", then "Live" |
+| Stream security: token, access limits, pseudonymised personal data in the stream, API, export and logs | [`AdminTokenFilter.cs`](server/src/FileStreaming.Server/Security/AdminTokenFilter.cs), [`RateLimits.cs`](server/src/FileStreaming.Server/Security/RateLimits.cs), [`ClientIdMasker.cs`](server/src/FileStreaming.Application/Privacy/ClientIdMasker.cs), [`SessionMapper.cs`](server/src/FileStreaming.Application/Sessions/SessionMapper.cs) | Download with `-H "X-Client-Id: test"`: dashboard, sessions and export show `c_…`, never `test`; integration test `Client_id_sent_by_a_client_never_appears_in_admin_responses` |
+| Fault tolerance: reconnection (also after a 502 during a server restart), slow clients, failing steps, restart | [docs/realtime.md → Fault tolerance](docs/realtime.md#fault-tolerance), [`reconnect.ts`](admin/src/features/live/reconnect.ts) | `docker compose restart server` with the dashboard open; e2e test *the dashboard opens a new live stream by itself…*; unit test `Observers_receive_every_sample_and_a_failing_one_does_not_stop_the_pipeline` |
+| Technology choices, scaling | [docs/realtime.md → Technology choices](docs/realtime.md#technology-choices), [Scaling](docs/realtime.md#scaling) | — |
+| Low latency for many clients (measured) | [`tools/sse_latency.py`](tools/sse_latency.py) in CI: 100 clients, delivery latency and event-to-client time | GitHub Actions → CI → job `containers` → summary "Live stream latency" |
+
 ## Where the documentation is
 
 | What | Where |
@@ -76,6 +97,7 @@ start-up and prints it in the log.
 | API architecture overview | [`docs/api/concepts/architecture.md`](docs/api/concepts/architecture.md) |
 | Back-end: layers, database, errors, logging, tests | [`docs/backend.md`](docs/backend.md) |
 | Containers: images, containers, variables, measurements | [`docs/containers.md`](docs/containers.md) |
+| Real-time analytics: events, path, processing, delivery, measurements | [`docs/realtime.md`](docs/realtime.md) |
 | Public instance (deployment) | [`deploy/README.md`](deploy/README.md) |
 | Front-end: build, run, requirement map | [`admin/README.md`](admin/README.md) |
 | Front-end architecture, flows, stack | [`admin/docs/architecture.md`](admin/docs/architecture.md) |
@@ -86,6 +108,7 @@ start-up and prints it in the log.
 |---|---|
 | Server | `dotnet test server/FileStreaming.slnx` (unit tests of the business logic with coverage; integration tests: ranges, security, sessions, pagination, rate limit, contract with OpenAPI) |
 | Containers | `docker compose config --quiet` · `bash tools/measure_containers.sh` |
+| Live stream latency | `python tools/sse_latency.py --url http://localhost:3000 --token <token> --clients 100` |
 | API docs | `npx @redocly/cli lint` · `python tools/check_openapi.py` · `python tools/generate_api_artifacts.py --check` |
 | Admin web app | `cd admin && npm run lint && npm test && npm run e2e` |
 | Android | `cd android && ./gradlew testDebugUnitTest` |

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "Session.schema.json",
   "title": "Session",
-  "x-api-version": "1.1.0",
+  "x-api-version": "1.2.0",
   "type": "object",
   "description": "One HTTP delivery of a file (a whole file or one byte range) with its metrics.",
   "required": [
@@ -36,7 +36,7 @@
         "string",
         "null"
       ],
-      "description": "Value of `X-Client-Id`, if sent."
+      "description": "Pseudonym of the `X-Client-Id` the client sent (`c_` + 12 hexadecimal characters of an HMAC-SHA-256 with the server's secret key), or null. The same id gives the same pseudonym while the key is unchanged, so sessions of one client can be grouped; the id itself never leaves the server (BA 2.8)."
     },
     "transferId": {
       "type": [

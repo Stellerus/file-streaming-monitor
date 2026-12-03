@@ -8,8 +8,8 @@ jobs:
   server:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 9.0.x
       - name: Build
@@ -29,7 +29,7 @@ jobs:
           cat coverage/report/Summary.txt
       - name: Coverage must be at least 70 %
         run: python3 tools/check_coverage.py coverage 70
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: coverage-report
@@ -38,7 +38,7 @@ jobs:
   containers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compose file is valid
         run: cp .env.example .env && docker compose config --quiet
       - name: Measure images (build time, size, rebuild, cold start, memory)
@@ -47,14 +47,36 @@ jobs:
           cat measurements/containers.md >> "$GITHUB_STEP_SUMMARY"
       - name: Whole system starts and becomes healthy
         run: |
+          # A throwaway token for this run only; it is never stored in the repository.
+          sed -i "s/^ADMIN_TOKEN=.*/ADMIN_TOKEN=$(openssl rand -hex 16)/; s/^ADMIN_RATE_LIMIT=.*/ADMIN_RATE_LIMIT=1000/" .env
           mkdir -p data/files && head -c 1048576 /dev/urandom > data/files/sample.bin
+          head -c 314572800 /dev/zero > data/files/load-300mb.bin
           docker compose up -d --build --wait --wait-timeout 180
           docker compose ps
           curl -fs http://127.0.0.1:8080/health
           curl -fs http://127.0.0.1:3000/healthz
           curl -fs -o /dev/null http://127.0.0.1:3000/api/files/sample.bin/content
-          docker compose down -v
-      - uses: actions/upload-artifact@v4
+      - name: Live stream latency with 100 clients (direct and through the web app's nginx)
+        run: |
+          set -o pipefail
+          set -a; . ./.env; set +a
+          mkdir -p measurements
+          # Background load: a throttled download keeps a transfer active while the stream is measured.
+          curl -fs -o /dev/null --limit-rate 5M http://127.0.0.1:8080/api/files/load-300mb.bin/content &
+          LOAD_PID=$!
+          python3 tools/sse_latency.py --url http://127.0.0.1:8080 --token "$ADMIN_TOKEN" --clients 100 --seconds 20 \
+            --label "server :8080, 100 clients, 20 s" --json measurements/sse-direct.json --max-p95-ms 1000 \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/sse_latency.py --url http://127.0.0.1:3000 --token "$ADMIN_TOKEN" --clients 100 --seconds 20 \
+            --label "web app :3000 (nginx), 100 clients, 20 s" --json measurements/sse-nginx.json --max-p95-ms 1000 \
+            --probe-file load-300mb.bin --probes 10 \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}" | tee measurements/stats-under-stream.txt
+          kill $LOAD_PID || true
+      - name: Stop the system
+        if: always()
+        run: docker compose down -v
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: container-measurements
@@ -63,15 +85,15 @@ jobs:
   api-docs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 26
       - name: Lint OpenAPI (Redocly)
         run: npx --yes @redocly/cli@2.83.0 lint
       - name: Lint OpenAPI (Spectral)
         run: npx --yes @stoplight/spectral-cli@6.14.2 lint docs/api/reference/openapi.yaml --fail-severity=error
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Check examples, error responses and generated files
@@ -86,10 +108,10 @@ jobs:
       run:
         working-directory: admin
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 26
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
@@ -105,18 +127,18 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
       - name: Build APK
         run: ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk

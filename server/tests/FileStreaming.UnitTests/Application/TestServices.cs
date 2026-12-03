@@ -18,10 +18,11 @@ internal sealed class TestServices
         Masker = new HmacClientIdMasker(new PrivacyOptions { ClientIdKey = "test-key" }, NullLogger<HmacClientIdMasker>.Instance);
         Tracker = new TransferTracker(Active, Journal, Counters, Masker, Time, NullLogger<TransferTracker>.Instance);
         Sampler = new ThroughputSampler(Counters, Active, Time);
-        Builder = new SnapshotBuilder(Active, Masker, Options, Time);
-        Pipeline = new MonitoringPipeline(Sampler, Builder, Feed, observers ?? Array.Empty<IMetricsSampleObserver>(), NullLogger<MonitoringPipeline>.Instance);
-        Queries = new SessionQueryService(Journal, Active, Pipeline, Time);
-        Export = new ExportService(Journal, Active, [new CsvSessionFormatter(), new JsonSessionFormatter()], Time);
+        Builder = new SnapshotBuilder(Active, Windows, Masker, Time);
+        Pipeline = new MonitoringPipeline(
+            Sampler, Builder, Feed, [Windows, .. (observers ?? Array.Empty<IMetricsSampleObserver>())], NullLogger<MonitoringPipeline>.Instance);
+        Queries = new SessionQueryService(Journal, Active, Pipeline, Masker, Time);
+        Export = new ExportService(Journal, Active, [new CsvSessionFormatter(), new JsonSessionFormatter()], Masker, Time);
     }
 
     public FakeTimeProvider Time { get; } = new(Start);
@@ -31,6 +32,8 @@ internal sealed class TestServices
     public InMemorySessionJournal Journal { get; } = new();
 
     public TransferCounters Counters { get; } = new();
+
+    public SlidingWindowAggregator Windows { get; } = new();
 
     public LiveFeed Feed { get; } = new();
 

@@ -7,7 +7,7 @@
 # files); dependency layer (package*.json + npm ci before the source, so code changes reuse it); unprivileged
 # nginx (runs as a non-root user on port 8080); Alpine base.
 
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 # 1) Dependencies, exactly as locked.

@@ -2,14 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "MonitoringSnapshot.schema.json",
   "title": "MonitoringSnapshot",
-  "x-api-version": "1.1.0",
+  "x-api-version": "1.2.0",
   "type": "object",
   "description": "Payload of every `snapshot` event of the live stream.",
   "required": [
     "generatedAt",
     "activeSessions",
     "totalBytesPerSecond",
-    "transfers"
+    "transfers",
+    "windows"
   ],
   "properties": {
     "generatedAt": {
@@ -30,6 +31,13 @@
       "description": "Active sessions, oldest first.",
       "items": {
         "$ref": "Session.schema.json"
+      }
+    },
+    "windows": {
+      "type": "array",
+      "description": "Sliding-window aggregates ending at `generatedAt`, the last 5 s first, then the last 60 s.",
+      "items": {
+        "$ref": "MonitoringWindow.schema.json"
       }
     }
   }

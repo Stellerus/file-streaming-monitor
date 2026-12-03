@@ -96,6 +96,20 @@ public class ExportServiceTests
     }
 
     [Fact]
+    public async Task Export_contains_pseudonyms_and_never_the_client_id_itself()
+    {
+        var app = new TestServices();
+        await app.CompletedAsync(clientId: "android-7f3a91c2");
+
+        var csv = Encoding.UTF8.GetString((await app.Export.ExportAsync("csv")).Value.Content);
+        var json = Encoding.UTF8.GetString((await app.Export.ExportAsync("json")).Value.Content);
+
+        Assert.DoesNotContain("android-7f3a91c2", csv + json);
+        Assert.Contains(app.Masker.Mask("android-7f3a91c2")!, csv);
+        Assert.Contains(app.Masker.Mask("android-7f3a91c2")!, json);
+    }
+
+    [Fact]
     public async Task Unknown_format_is_a_validation_error_that_names_the_known_ones()
     {
         var app = new TestServices();

@@ -17,7 +17,7 @@ Vitest + Testing Library · Playwright · ESLint + Prettier.
 proxies `/api` to the server ([`nginx/default.conf.template`](nginx/default.conf.template),
 [docs/containers.md](../docs/containers.md)).
 
-**For development:** Node.js 20 or newer (`node -v`), the server running on `http://localhost:8080`
+**For development:** Node.js 26 LTS (also works: 24.15+ or 22.22.2+) (`node -v`; the range comes from Vitest and jsdom, see `engines` in `package.json`), the server running on `http://localhost:8080`
 (repository root: `docker compose up --build -d server`).
 
 ```bash

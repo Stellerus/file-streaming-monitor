@@ -3,14 +3,19 @@
 All notable changes to the File Streaming Monitor API. Format: [Keep a Changelog](https://keepachangelog.com/);
 versions: [semantic versioning](guides/versioning.md).
 
-## [Unreleased]
+## [1.2.0] – 2026-12-04
+
+### Added
+- Live stream: `windows` in every snapshot — sliding-window aggregates of the last 5 s and the last 60 s (bytes, average and peak throughput, 95th percentile of session speeds, peak concurrency, started/completed/interrupted/failed sessions, error rate). New schema `MonitoringWindow`.
+- Live stream: `retry: 2000` at the start of the stream and an `id` (increasing snapshot number) on every event.
+
+### Changed
+- `clientId` in sessions, exports and the live stream is now the pseudonym of the id the client sent (`c_` + 12 hexadecimal characters, HMAC-SHA-256 with the server's key `CLIENT_ID_KEY`). The id itself is kept only in the server's session journal (BA 2.8, data minimisation). Clients that only display or group by `clientId` need no changes.
+- Sessions are kept in a database (SQLite) and survive a restart of the server. Sessions that were `active` when the server stopped are listed as `interrupted` after the next start.
+- `totalBytesPerSecond` (stats without a period, live snapshots) is measured from everything the server sent during the last second, so short transfers that ended within that second are counted too.
 
 ### Fixed
 - `GET /api/files/{name}/content`: a `Range` header with a unit other than `bytes` (for example `items=0-10`) is now ignored and the whole file is returned with `200`, as RFC 9110 requires; before, it was answered with `206`.
-
-### Changed
-- Sessions are kept in a database (SQLite) and survive a restart of the server. Sessions that were `active` when the server stopped are listed as `interrupted` after the next start.
-- `totalBytesPerSecond` (stats without a period, live snapshots) is measured from everything the server sent during the last second, so short transfers that ended within that second are counted too.
 
 ### Documentation
 - Descriptions for `getFile`, `getSession` and `getMonitoring`; example of an active session for `getSession`.

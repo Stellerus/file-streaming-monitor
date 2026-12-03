@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "MonitoringWindow.schema.json",
+  "title": "MonitoringWindow",
+  "x-api-version": "1.2.0",
+  "type": "object",
+  "description": "Aggregates of one sliding time window, computed on the server from the per-second samples as they arrive. Right after the server starts, `coveredSeconds` is shorter than `seconds`.",
+  "required": [
+    "seconds",
+    "coveredSeconds",
+    "bytesSent",
+    "averageBytesPerSecond",
+    "peakBytesPerSecond",
+    "p95SessionBytesPerSecond",
+    "peakActiveSessions",
+    "sessionsStarted",
+    "completed",
+    "interrupted",
+    "failed",
+    "errorRate"
+  ],
+  "properties": {
+    "seconds": {
+      "type": "integer",
+      "enum": [
+        5,
+        60
+      ],
+      "description": "Length of the window."
+    },
+    "coveredSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Measured time inside the window."
+    },
+    "bytesSent": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "description": "Bytes sent in the window, including sessions that already ended."
+    },
+    "averageBytesPerSecond": {
+      "type": "number",
+      "minimum": 0,
+      "description": "`bytesSent` divided by `coveredSeconds`."
+    },
+    "peakBytesPerSecond": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Highest one-second throughput of the server in the window."
+    },
+    "p95SessionBytesPerSecond": {
+      "type": "number",
+      "minimum": 0,
+      "description": "95th percentile (nearest rank) of the one-second speeds of single sessions in the window."
+    },
+    "peakActiveSessions": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Largest number of simultaneous sessions in the window."
+    },
+    "sessionsStarted": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0
+    },
+    "completed": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0
+    },
+    "interrupted": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0
+    },
+    "failed": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 0,
+      "description": "Includes requests refused before any data was sent."
+    },
+    "errorRate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "`failed` divided by the sessions that ended in the window (0 when none ended)."
+    }
+  }
+}

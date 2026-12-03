@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using FileStreaming.Application.Common;
 using FileStreaming.Application.Contracts;
+using FileStreaming.Application.Privacy;
 using FileStreaming.Application.Sessions;
 
 namespace FileStreaming.Application.Export;
@@ -28,6 +29,7 @@ public sealed class ExportService(
     ISessionJournal journal,
     IActiveSessionRegistry active,
     IEnumerable<ISessionExportFormatter> formatters,
+    IClientIdMasker masker,
     TimeProvider time)
 {
     private readonly Dictionary<string, ISessionExportFormatter> _formatters =
@@ -45,7 +47,7 @@ public sealed class ExportService(
 
         var now = time.GetUtcNow();
         var sessions = await journal.ReadAllAsync(cancellationToken);
-        var rows = sessions.Select(s => SessionMapper.ToDto(active.Find(s.Id) ?? s, now)).ToList();
+        var rows = sessions.Select(s => SessionMapper.ToDto(active.Find(s.Id) ?? s, now, masker)).ToList();
         var stamp = now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
 
         return new ExportFile(formatter.Write(rows), formatter.ContentType, $"sessions-{stamp}.{formatter.Extension}");

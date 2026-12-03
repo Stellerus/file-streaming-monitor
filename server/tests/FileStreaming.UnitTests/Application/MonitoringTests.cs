@@ -78,14 +78,14 @@ public class SnapshotTests
         Assert.Equal(1, snapshot.ActiveSessions);
         Assert.Equal(1000, snapshot.TotalBytesPerSecond);
         var transfer = Assert.Single(snapshot.Transfers);
-        Assert.Equal("device-1", transfer.ClientId);
         Assert.Equal(1000, transfer.CurrentBytesPerSecond);
+        Assert.Equal(SlidingWindowAggregator.WindowSeconds, snapshot.Windows.Select(w => w.Seconds));
     }
 
     [Fact]
-    public async Task Client_ids_can_be_masked_in_the_stream()
+    public async Task Client_ids_in_the_stream_are_pseudonyms()
     {
-        var app = new TestServices(new MonitoringOptions { MaskClientIdInStream = true });
+        var app = new TestServices();
         await app.Tracker.StartAsync("a.bin", "device-1", null, 10);
 
         var transfer = Assert.Single(app.Builder.Build(null).Transfers);
@@ -104,6 +104,118 @@ public class SnapshotTests
         Assert.Equal(0, snapshot.TotalBytesPerSecond);
         Assert.Empty(snapshot.Transfers);
         Assert.Equal(TestServices.Start, snapshot.GeneratedAt);
+        Assert.All(snapshot.Windows, w => Assert.Equal(0, w.CoveredSeconds));
+    }
+
+    [Fact]
+    public async Task Windows_in_the_published_snapshot_include_the_current_tick()
+    {
+        var app = new TestServices();
+        var session = await app.Tracker.StartAsync("a.bin", null, null, 10_000);
+        app.Tracker.AddBytes(session, 3000);
+        app.Time.Advance(TimeSpan.FromSeconds(1));
+
+        var frame = app.Pipeline.Tick();
+
+        var shortWindow = frame.Snapshot.Windows[0];
+        Assert.Equal(3000, shortWindow.BytesSent);
+        Assert.Equal(1, shortWindow.SessionsStarted);
+        Assert.Contains("\"windows\":[{\"seconds\":5,", System.Text.Encoding.UTF8.GetString(frame.Json.Span));
+    }
+}
+
+public class SlidingWindowAggregatorTests
+{
+    private static MetricsSample Second(
+        int index, long bytes, long started = 0, long completed = 0, long interrupted = 0, long failed = 0,
+        params double[] speeds) =>
+        new(TestServices.Start.AddSeconds(index), 1, bytes, started, completed, interrupted, failed, speeds.Length, speeds);
+
+    [Fact]
+    public void Short_window_holds_the_last_five_seconds_and_long_window_everything_up_to_a_minute()
+    {
+        var aggregator = new SlidingWindowAggregator();
+        for (var i = 1; i <= 10; i++)
+        {
+            aggregator.OnSample(Second(i, bytes: i * 100));
+        }
+
+        var windows = aggregator.Current();
+
+        Assert.Equal(5, windows[0].Seconds);
+        Assert.Equal(600 + 700 + 800 + 900 + 1000, windows[0].BytesSent);
+        Assert.Equal(5, windows[0].CoveredSeconds);
+        Assert.Equal(800, windows[0].AverageBytesPerSecond);
+        Assert.Equal(1000, windows[0].PeakBytesPerSecond);
+        Assert.Equal(60, windows[1].Seconds);
+        Assert.Equal(5500, windows[1].BytesSent);
+        Assert.Equal(10, windows[1].CoveredSeconds); // only 10 s measured so far
+    }
+
+    [Fact]
+    public void Samples_older_than_the_longest_window_are_dropped()
+    {
+        var aggregator = new SlidingWindowAggregator();
+        for (var i = 1; i <= 70; i++)
+        {
+            aggregator.OnSample(Second(i, bytes: 1));
+        }
+
+        var minute = aggregator.Current()[1];
+
+        Assert.Equal(60, minute.BytesSent);
+        Assert.Equal(60, minute.CoveredSeconds);
+    }
+
+    [Fact]
+    public void Outcomes_and_error_rate_are_counted_per_window()
+    {
+        var aggregator = new SlidingWindowAggregator();
+        aggregator.OnSample(Second(1, 0, started: 4, failed: 2));          // only in the 60 s window
+        for (var i = 2; i <= 6; i++)
+        {
+            aggregator.OnSample(Second(i, 0));
+        }
+
+        aggregator.OnSample(Second(7, 0, started: 2, completed: 3, interrupted: 1));
+
+        var (recent, minute) = (aggregator.Current()[0], aggregator.Current()[1]);
+
+        Assert.Equal(2, recent.SessionsStarted);
+        Assert.Equal(0, recent.ErrorRate);
+        Assert.Equal(6, minute.SessionsStarted);
+        Assert.Equal((3L, 1L, 2L), (minute.Completed, minute.Interrupted, minute.Failed));
+        Assert.Equal(0.3333, minute.ErrorRate);
+    }
+
+    [Fact]
+    public void Session_speed_percentile_and_peak_concurrency_cover_all_samples_of_the_window()
+    {
+        var aggregator = new SlidingWindowAggregator();
+        aggregator.OnSample(Second(1, 0, speeds: [100, 200]));
+        aggregator.OnSample(Second(2, 0, speeds: [300, 400, 500]));
+
+        var window = aggregator.Current()[0];
+
+        Assert.Equal(500, window.P95SessionBytesPerSecond);
+        Assert.Equal(3, window.PeakActiveSessions);
+    }
+
+    [Theory]
+    [InlineData(new double[0], 0.95, 0.0)]
+    [InlineData(new double[] { 7 }, 0.95, 7.0)]
+    [InlineData(new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 0.95, 10.0)]
+    [InlineData(new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 0.5, 5.0)]
+    public void Percentile_uses_the_nearest_rank(double[] values, double p, double expected) =>
+        Assert.Equal(expected, SlidingWindowAggregator.Percentile(values, p));
+
+    [Fact]
+    public void Empty_aggregator_reports_every_window_with_zeros()
+    {
+        var windows = new SlidingWindowAggregator().Current();
+
+        Assert.Equal(2, windows.Count);
+        Assert.All(windows, w => Assert.Equal((0L, 0.0, 0.0), (w.BytesSent, w.AverageBytesPerSecond, w.ErrorRate)));
     }
 }
 

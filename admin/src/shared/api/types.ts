@@ -55,11 +55,29 @@ export interface Stats {
   errorsByType: Record<string, number>;
 }
 
+/** Aggregates of one sliding window of the live stream (the last 5 s or the last 60 s). */
+export interface MonitoringWindow {
+  seconds: number;
+  coveredSeconds: number;
+  bytesSent: number;
+  averageBytesPerSecond: number;
+  peakBytesPerSecond: number;
+  p95SessionBytesPerSecond: number;
+  peakActiveSessions: number;
+  sessionsStarted: number;
+  completed: number;
+  interrupted: number;
+  failed: number;
+  errorRate: number;
+}
+
 export interface MonitoringSnapshot {
   generatedAt: string;
   activeSessions: number;
   totalBytesPerSecond: number;
   transfers: Session[];
+  /** Since API 1.2.0; empty when the server is older. */
+  windows: MonitoringWindow[];
 }
 
 export interface MonitoringSettings {

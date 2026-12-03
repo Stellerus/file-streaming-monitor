@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "Problem.schema.json",
   "title": "Problem",
-  "x-api-version": "1.1.0",
+  "x-api-version": "1.2.0",
   "type": "object",
   "description": "Error in the Problem Details format (RFC 9457).",
   "required": [
