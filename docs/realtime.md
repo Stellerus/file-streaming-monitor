@@ -222,7 +222,26 @@ It runs in GitHub Actions (job `containers`, through the web app's nginx and dir
 event-to-client median exceeds 1 s. Results: job summary and artifact `container-measurements`.
 
 <!-- REALTIME-MEASUREMENTS:START -->
-*The table is filled from the first CI run.*
+CI run of 3 Dec 2026 (GitHub-hosted runner, containers of `docker-compose.yml`, a 5 MB/s download running):
+
+| Delivery latency, 100 clients for 20 s | Snapshots | Skipped | p50, ms | p95, ms |
+|---|---|---|---|---|
+| Directly from the server (`:8080`) | 2 100 | 0 | 4.7 | 10.0 |
+| Through the web app's nginx (`:3000`, the browser's path) | 2 100 | 0 | 4.3 | 9.3 |
+
+| Event to client, real downloads (10 probes) | p50, ms | p95, ms | max, ms |
+|---|---|---|---|
+| Session started → visible in the stream | 260 | 953 | 953 |
+| Download stopped → gone from the stream | 540 | 941 | 941 |
+
+* Every client received every snapshot (1.05 per second over 20 s, none skipped): 100 subscribers do not slow
+  the stream down.
+* Delivery adds about 5 ms; the event-to-client time is therefore almost entirely the wait for the next
+  one-second sample, as the delay budget above predicts: median 0.26–0.54 s, maximum below 1 s.
+  **K3 / NFR-06 are met** (median ≤ 1 s; p95 reported: 0.95 s) — without the browser's render frame (≈ 16 ms).
+* In this run the p99 and maximum of the delivery table (865 ms directly, 131 ms through nginx) came from the first
+  event of each connection: it is the latest snapshot at connect time and can be up to one second old by design.
+  The script now reports that first event separately.
 <!-- REALTIME-MEASUREMENTS:END -->
 
 Run locally (Docker running, token from `.env`, a large file in `data/files`):

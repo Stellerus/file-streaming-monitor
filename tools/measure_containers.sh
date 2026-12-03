@@ -13,7 +13,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mkdir -p "$OUT"
 
-ms() { date +%s%3N; }
+# Milliseconds of a monotonic clock (time since boot): unlike the wall clock it never jumps when the runner
+# synchronises its time, which once produced a negative cold start. Falls back to the wall clock without /proc.
+ms() { if [ -r /proc/uptime ]; then awk '{ printf "%d", $1 * 1000 }' /proc/uptime; else date +%s%3N; fi; }
 seconds() { awk -v ms="$1" 'BEGIN { printf "%.1f", ms / 1000 }'; }
 mib() { awk -v b="$1" 'BEGIN { printf "%.1f", b / 1048576 }'; }
 size_of() { docker image inspect -f '{{.Size}}' "$1"; }

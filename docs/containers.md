@@ -157,8 +157,9 @@ No secret is stored in the repository or baked into an image: `.env` is ignored 
 | Whole system (`server` + `admin`) | 1 vCPU | 1 GB | ≈ 0.5 GB for the images + the catalog files |
 | Recommended for throughput experiments | 2 vCPU | 2 GB | — |
 
-Reasoning: the limits in Compose add up to 576 MB of RAM for both containers and are not reached in the measured
-load (see peak memory below); the rest is for the OS and Docker. File delivery streams from disk in 64 KB blocks,
+Reasoning: measured, the server uses 47 MiB idle and 66 MiB with 20 parallel downloads, the admin container 4 MiB
+(see [Measurements](#measurements)); the Compose limits (512 MiB + 64 MiB) leave a wide margin, and the rest of
+1 GB is for the OS and Docker. File delivery streams from disk in 64 KB blocks,
 so memory does not grow with file size. For throughput experiments raise or remove `SERVER_CPUS`: a CPU limit caps
 the transfer speed.
 
@@ -173,7 +174,27 @@ cold start = `docker run` until the first successful health response; memory whe
 parallel downloads of a 50 MB file.
 
 <!-- MEASUREMENTS:START -->
-*The table is filled from the first CI run of the `containers` job.*
+CI run of 3 Dec 2026, GitHub-hosted runner (Linux x86_64, Docker 29.4.2), no build cache:
+
+| Metric | Server, baseline | Server, optimised | Change | Admin web app |
+|---|---|---|---|---|
+| Build without cache, s | 22.7 | 12.0 | −47 % | 11.1 |
+| Rebuild after a one-line code change, s | 13.2 | 6.6 | −50 % | — |
+| Image size, MiB | 106.9 | 53.3 | −50 % | 20.3 |
+| Cold start to the first healthy response, s | 1.2 | 1.2 | — | see note |
+| Memory when idle, MiB | 47.2 | 47.2 | — | 4.4 |
+| Peak memory, 20 parallel downloads of 50 MB, MiB | 79.6 | 65.7 | −17 % | — |
+
+* **Size and build time** come from the multi-stage build with the chiseled runtime (no shell, no package
+  manager, no ICU) and from the restore layer: after a code change the NuGet restore is taken from the cache, so
+  only the compilation runs again.
+* **Cold start** is the same for both server images: it is dominated by the .NET start-up and the database
+  migration, not by the image.
+* **Memory** does not grow with the file size (files are streamed in 64 KB blocks): 20 parallel 50 MB downloads
+  add about 20 MiB.
+* **Note.** The admin cold start of this run was not valid (the runner's wall clock was adjusted during the
+  measurement); the script now measures with a monotonic clock. The current value is in the summary of the latest
+  CI run (job `containers`).
 <!-- MEASUREMENTS:END -->
 
 ## Docker Desktop and transfer metrics

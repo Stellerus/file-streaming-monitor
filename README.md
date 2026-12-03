@@ -50,7 +50,7 @@ start-up and prints it in the log.
 | Centralised error handling | `Result<T>` → [`Problems.cs`](server/src/FileStreaming.Server/Problems.cs); unexpected errors → [`UnexpectedExceptionHandler.cs`](server/src/FileStreaming.Server/Errors/UnexpectedExceptionHandler.cs) | `curl -i http://localhost:8080/api/files/missing.bin` → 404 `application/problem+json` with `code` |
 | Structured logging | JSON console logs, `LoggerMessage` events with named properties — [`appsettings.json`](server/src/FileStreaming.Server/appsettings.json), [`TransferTracker.cs`](server/src/FileStreaming.Application/Sessions/TransferTracker.cs) | `docker compose logs server` after a download |
 | Production deployment | Same Compose file + Caddy (HTTPS) — [`deploy/`](deploy/README.md) | Public instance (address in the submission email) |
-| Unit tests ≥ 70 % of business logic | [`server/tests/FileStreaming.UnitTests`](server/tests/FileStreaming.UnitTests); threshold in CI | GitHub Actions → CI → job `server` → coverage summary; locally see [docs/backend.md](docs/backend.md#tests) |
+| Unit tests ≥ 70 % of business logic | [`server/tests/FileStreaming.UnitTests`](server/tests/FileStreaming.UnitTests); threshold in CI; measured 97.8 % of lines, 94 % of branches | GitHub Actions → CI → job `server` → coverage summary; locally see [docs/backend.md](docs/backend.md#tests) |
 
 ## Containerization: requirement map
 

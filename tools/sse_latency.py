@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 @dataclass
 class ClientResult:
     latencies_ms: list[float] = field(default_factory=list)
+    initial_age_ms: float | None = None  # age of the first snapshot, which is the latest one at connect time
     skipped: int = 0  # snapshots this client did not get (gaps in the event ids)
     retry_seen: bool = False
     error: str | None = None
@@ -74,7 +75,13 @@ def run_client(base: urllib.parse.SplitResult, token: str, until: float, start: 
                 current_id = int(text[3:].strip())
             elif text.startswith("data:"):
                 snapshot = json.loads(text[5:].strip())
-                result.latencies_ms.append((received - parse_time(snapshot["generatedAt"])) * 1000)
+                delay = (received - parse_time(snapshot["generatedAt"])) * 1000
+                if result.initial_age_ms is None:
+                    # The first event is the latest snapshot at connect time (up to 1 s old by design), not a new
+                    # one: it is reported separately and not counted as delivery latency.
+                    result.initial_age_ms = delay
+                else:
+                    result.latencies_ms.append(delay)
                 if last_id is not None and current_id is not None and current_id > last_id + 1:
                     result.skipped += current_id - last_id - 1
                 last_id = current_id
@@ -220,6 +227,7 @@ def main() -> int:
         "snapshotsPerClientPerSecond": round(len(latencies) / max(connected, 1) / args.seconds, 2),
         "skippedSnapshots": sum(r.skipped for r in results),
         "retryFieldSeen": all(r.retry_seen for r in results if r.latencies_ms),
+        "initialSnapshotAgeMs": summarise([r.initial_age_ms for r in results if r.initial_age_ms is not None]),
         "latencyMs": {} if not latencies else {
             "p50": round(statistics.median(latencies), 1),
             "p95": round(percentile(latencies, 0.95), 1),
@@ -242,6 +250,9 @@ def main() -> int:
     print(f"| {connected} of {args.clients} | {len(latencies)} | {summary['snapshotsPerClientPerSecond']} | "
           f"{summary['skippedSnapshots']} | {latency.get('p50', '—')} | {latency.get('p95', '—')} | "
           f"{latency.get('p99', '—')} | {latency.get('max', '—')} |")
+    initial = summarise([r.initial_age_ms for r in results if r.initial_age_ms is not None])
+    print(f"\nFirst event of each connection (the current snapshot, up to 1 s old by design): "
+          f"p50 {initial.get('p50', '—')} ms, max {initial.get('max', '—')} ms; not included above.")
     if errors:
         print(f"\nErrors ({len(errors)}): " + "; ".join(errors[:5]))
 
