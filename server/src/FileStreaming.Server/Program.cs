@@ -36,6 +36,11 @@ builder.Services.AddAdminRateLimiting();
 builder.Services.AddTrustedProxies();
 builder.Services.AddHostedService<MetricsTicker>();
 
+// Graceful stop (docker compose stop/restart): live streams end at once (AdminEndpoints), transfers still running
+// after 5 s are aborted so that their sessions are saved as interrupted with the bytes sent, well before Docker's
+// stop_grace_period ends with SIGKILL.
+builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(5));
+
 // Errors: expected failures are returned by the use cases and mapped by Problems; everything unexpected
 // (and requests the framework cannot read) goes through one handler. All errors leave as application/problem+json.
 builder.Services.AddProblemDetails();

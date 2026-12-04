@@ -279,7 +279,7 @@ paths:
         - name: offset
           in: query
           required: false
-          description: Number of sessions to skip (offset pagination). Use `offset = page × limit`.
+          description: Number of sessions to skip (offset pagination). For pages numbered 1, 2, … use `offset = (page − 1) × limit`.
           schema:
             type: integer
             minimum: 0
@@ -491,6 +491,79 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /api/admin/monitoring/snapshot:
+    get:
+      tags: [Monitoring]
+      operationId: getMonitoringSnapshot
+      summary: Get the current live snapshot
+      description: |
+        The current state of the live view without opening the stream: the latest `MonitoringSnapshot`, the
+        same JSON as the latest event of `/api/admin/monitoring/stream`. Useful for scripts and for checking the
+        state once; it costs nothing on the server because the snapshot is already built.
+      security:
+        - adminToken: []
+      responses:
+        '200':
+          description: The latest snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonitoringSnapshot'
+              examples:
+                oneTransfer:
+                  summary: One download in progress
+                  value:
+                    generatedAt: '2026-11-24T12:00:00.4+00:00'
+                    sampledAt: '2026-11-24T12:00:00+00:00'
+                    activeSessions: 1
+                    totalBytesPerSecond: 2490368.0
+                    transfers:
+                      - id: 0b7e5a1c-2d3f-4e5a-9b8c-7d6e5f4a3b2c
+                        fileName: archive-2gb.zip
+                        clientId: c_4be1a09f3d27
+                        transferId: dl-43
+                        status: active
+                        statusCode: null
+                        errorCode: null
+                        rangeStart: null
+                        rangeEnd: null
+                        bytesExpected: 2147483648
+                        bytesSent: 314572800
+                        startedAt: '2026-11-24T11:58:00+00:00'
+                        endedAt: null
+                        durationMs: 120400
+                        averageBytesPerSecond: 2612726.2
+                        currentBytesPerSecond: 2490368.0
+                    windows:
+                      - seconds: 5
+                        coveredSeconds: 5.0
+                        bytesSent: 12451840
+                        averageBytesPerSecond: 2490368.0
+                        peakBytesPerSecond: 2621440.0
+                        p95SessionBytesPerSecond: 2621440.0
+                        peakActiveSessions: 1
+                        sessionsStarted: 0
+                        completed: 0
+                        interrupted: 0
+                        failed: 0
+                        errorRate: 0.0
+                      - seconds: 60
+                        coveredSeconds: 60.0
+                        bytesSent: 151519232
+                        averageBytesPerSecond: 2525320.5
+                        peakBytesPerSecond: 2752512.0
+                        p95SessionBytesPerSecond: 2686976.0
+                        peakActiveSessions: 2
+                        sessionsStarted: 3
+                        completed: 1
+                        interrupted: 1
+                        failed: 1
+                        errorRate: 0.3333
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /api/admin/monitoring/stream:
     get:
       tags: [Monitoring]
@@ -500,6 +573,8 @@ paths:
         Keeps the connection open and sends one `snapshot` event at once and then one per second
         (NFR-06: refresh interval ≤ 1 s). Each `data` line is a `MonitoringSnapshot` JSON object.
 
+        * Besides the regular snapshot every second, a snapshot is sent at once when a transfer starts or ends
+          (at most one such extra snapshot per 200 ms); its speeds and windows are those of the latest sample.
         * The stream starts with `retry: 2000`: after a lost connection the browser reconnects after 2 s.
         * Every event has an `id`: the increasing number of the snapshot. A gap means that the client was too slow
           and older snapshots were skipped (only the newest ones are kept for a slow client).
@@ -523,11 +598,11 @@ paths:
 
                 id: 4211
                 event: snapshot
-                data: {"generatedAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f","fileName":"lecture-01.mp4","clientId":"c_4be1a09f3d27","transferId":"dl-42","status":"active","statusCode":null,"errorCode":null,"rangeStart":null,"rangeEnd":null,"bytesExpected":52428800,"bytesSent":15728640,"startedAt":"2026-11-24T11:59:54+00:00","endedAt":null,"durationMs":7000,"averageBytesPerSecond":2246948.6,"currentBytesPerSecond":2097152.0}],"windows":[{"seconds":5,"coveredSeconds":5.0,"bytesSent":10485760,"averageBytesPerSecond":2097152.0,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":1,"sessionsStarted":0,"completed":0,"interrupted":0,"failed":0,"errorRate":0.0},{"seconds":60,"coveredSeconds":60.0,"bytesSent":104857600,"averageBytesPerSecond":1747626.7,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":2,"sessionsStarted":4,"completed":2,"interrupted":1,"failed":1,"errorRate":0.25}]}
+                data: {"generatedAt":"2026-11-24T12:00:01+00:00","sampledAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f","fileName":"lecture-01.mp4","clientId":"c_4be1a09f3d27","transferId":"dl-42","status":"active","statusCode":null,"errorCode":null,"rangeStart":null,"rangeEnd":null,"bytesExpected":52428800,"bytesSent":15728640,"startedAt":"2026-11-24T11:59:54+00:00","endedAt":null,"durationMs":7000,"averageBytesPerSecond":2246948.6,"currentBytesPerSecond":2097152.0}],"windows":[{"seconds":5,"coveredSeconds":5.0,"bytesSent":10485760,"averageBytesPerSecond":2097152.0,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":1,"sessionsStarted":0,"completed":0,"interrupted":0,"failed":0,"errorRate":0.0},{"seconds":60,"coveredSeconds":60.0,"bytesSent":104857600,"averageBytesPerSecond":1747626.7,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":2,"sessionsStarted":4,"completed":2,"interrupted":1,"failed":1,"errorRate":0.25}]}
 
                 id: 4212
                 event: snapshot
-                data: {"generatedAt":"2026-11-24T12:00:02+00:00","activeSessions":0,"totalBytesPerSecond":0.0,"transfers":[],"windows":[{"seconds":5,"coveredSeconds":5.0,"bytesSent":8388608,"averageBytesPerSecond":1677721.6,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":1,"sessionsStarted":0,"completed":1,"interrupted":0,"failed":0,"errorRate":0.0},{"seconds":60,"coveredSeconds":60.0,"bytesSent":104857600,"averageBytesPerSecond":1747626.7,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":2,"sessionsStarted":4,"completed":3,"interrupted":1,"failed":1,"errorRate":0.2}]}
+                data: {"generatedAt":"2026-11-24T12:00:02+00:00","sampledAt":"2026-11-24T12:00:02+00:00","activeSessions":0,"totalBytesPerSecond":0.0,"transfers":[],"windows":[{"seconds":5,"coveredSeconds":5.0,"bytesSent":8388608,"averageBytesPerSecond":1677721.6,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":1,"sessionsStarted":0,"completed":1,"interrupted":0,"failed":0,"errorRate":0.0},{"seconds":60,"coveredSeconds":60.0,"bytesSent":104857600,"averageBytesPerSecond":1747626.7,"peakBytesPerSecond":2228224.0,"p95SessionBytesPerSecond":2162688.0,"peakActiveSessions":2,"sessionsStarted":4,"completed":3,"interrupted":1,"failed":1,"errorRate":0.2}]}
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
@@ -769,7 +844,7 @@ components:
                   status:
                     - "status must be one of: active, completed, interrupted, failed."
     ValidationFailedPeriod:
-      description: "The period is invalid: `from` is not earlier than `to`. A value that is not an ISO 8601 date-time is rejected by the framework with 400 and no `code`."
+      description: "The period is invalid: `from` is not earlier than `to`. A value that is not an ISO 8601 date-time is rejected by the framework, also with 400 and `code` `validation_failed`."
       content:
         application/problem+json:
           schema:
@@ -787,7 +862,7 @@ components:
                   from:
                     - "from must be earlier than to."
     ValidationFailedMonitoring:
-      description: "The body has no `enabled` value (or it is null). A body that is not JSON is rejected by the framework with 400 and no `code`."
+      description: "The body has no `enabled` value (or it is null). A body that is not JSON is rejected by the framework, also with 400 and `code` `validation_failed`."
       content:
         application/problem+json:
           schema:
@@ -1160,18 +1235,26 @@ components:
     MonitoringSnapshot:
       type: object
       description: Payload of every `snapshot` event of the live stream.
-      required: [generatedAt, activeSessions, totalBytesPerSecond, transfers, windows]
+      required: [generatedAt, sampledAt, activeSessions, totalBytesPerSecond, transfers, windows]
       properties:
         generatedAt:
           type: string
           format: date-time
+          description: When the snapshot was built; `transfers` and `activeSessions` are as of this moment.
+        sampledAt:
+          type: string
+          format: date-time
+          description: >-
+            End of the one-second sample that `totalBytesPerSecond`, the session speeds and `windows` come from.
+            Equal to `generatedAt` for the regular snapshot of every second; older for an extra snapshot sent when a
+            transfer started or ended. Before the first sample it equals `generatedAt`.
         activeSessions:
           type: integer
           minimum: 0
         totalBytesPerSecond:
           type: number
           minimum: 0
-          description: Everything the server sent during the last measurement second, bytes per second.
+          description: Everything the server sent during the last measurement second (the sample ending at `sampledAt`), bytes per second.
         transfers:
           type: array
           description: Active sessions, oldest first.

@@ -103,11 +103,14 @@ export async function mockApi(page: Page): Promise<MockApi> {
           }, 50);
           return;
         }
-        setTimeout(() => {
+        // Like the real server: a snapshot at once, then one per second until the stream is closed.
+        const send = () => {
           if (this.readyState === 2) return;
           this.readyState = 1;
+          const now = new Date().toISOString();
           const snapshot = {
-            generatedAt: new Date().toISOString(),
+            generatedAt: now,
+            sampledAt: now,
             activeSessions: 1,
             totalBytesPerSecond: 2_000_000,
             transfers: [transfer],
@@ -143,7 +146,9 @@ export async function mockApi(page: Page): Promise<MockApi> {
             ],
           };
           this.dispatchEvent(new MessageEvent('snapshot', { data: JSON.stringify(snapshot) }));
-        }, 50);
+          setTimeout(send, 1000);
+        };
+        setTimeout(send, 50);
       }
 
       close(): void {
@@ -172,6 +177,7 @@ export async function mockApi(page: Page): Promise<MockApi> {
       if (path === '/api/admin/monitoring/stream') {
         const snapshot = {
           generatedAt: new Date().toISOString(),
+          sampledAt: new Date().toISOString(),
           activeSessions: 1,
           totalBytesPerSecond: 2_000_000,
           transfers: [sessions[0]],

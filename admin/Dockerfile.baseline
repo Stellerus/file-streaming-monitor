@@ -1,0 +1,16 @@
+# Baseline image of the admin web app: the straightforward single-stage Dockerfile, kept ONLY to measure the effect
+# of the optimisations in admin/Dockerfile (docs/containers.md, "Measurements"). Not used by docker-compose.yml.
+#
+# What it does not do (compare admin/Dockerfile): the full Debian-based Node.js image stays in the final image
+# together with node_modules and the sources; the whole folder is copied before `npm ci`, so every code change
+# repeats the dependency installation; the built site is served by the Vite preview server (a development tool)
+# instead of nginx; the process runs as root; there is no health check.
+#
+# Build context: admin/.
+#   docker build -f admin/Dockerfile.baseline -t fsm-admin:baseline admin
+FROM node:26
+WORKDIR /app
+COPY . .
+RUN npm ci --no-audit --no-fund && npm run build
+EXPOSE 8080
+CMD ["npx", "vite", "preview", "--host", "0.0.0.0", "--port", "8080", "--strictPort"]

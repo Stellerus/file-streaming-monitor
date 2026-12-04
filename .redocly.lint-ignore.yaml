@@ -9,11 +9,6 @@ docs/api/reference/openapi.yaml:
   # described in the getting-started guide, not a placeholder.
   no-server-example.com:
     - '#/servers/0/url'
-  # MonitoringSnapshot is the JSON in each `data:` line of the SSE stream (/api/admin/monitoring/stream).
-  # OpenAPI 3.0 cannot attach a schema to text/event-stream events, so the description names it instead;
-  # it is still published as docs/api/schemas/MonitoringSnapshot.schema.json.
-  no-unused-components:
-    - '#/components/schemas/MonitoringSnapshot'
   # All rights reserved: there is no license text to link to, so the license object has a name only.
   info-license-strict:
     - '#/info/license/url'

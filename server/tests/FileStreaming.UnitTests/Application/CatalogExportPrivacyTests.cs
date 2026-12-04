@@ -95,6 +95,30 @@ public class ExportServiceTests
         Assert.Equal(SessionStatus.Completed, Assert.Single(rows).Status);
     }
 
+    [Theory]
+    [InlineData("=HYPERLINK(\"http://x\")", "'=HYPERLINK(\"http://x\")")]
+    [InlineData("+1", "'+1")]
+    [InlineData("-2+3", "'-2+3")]
+    [InlineData("@SUM(A1)", "'@SUM(A1)")]
+    [InlineData("\tcmd", "'\tcmd")]
+    [InlineData("lecture-01.mp4", "lecture-01.mp4")]
+    [InlineData("", "")]
+    public void Text_that_could_run_as_a_spreadsheet_formula_is_neutralised(string value, string expected) =>
+        Assert.Equal(expected, CsvSessionFormatter.NeutraliseFormula(value));
+
+    [Fact]
+    public void Client_supplied_names_in_the_csv_cannot_start_a_formula()
+    {
+        var session = new SessionDto(
+            Guid.Empty, "=1+1", null, "=cmd|' /C calc'!A0", SessionStatus.Failed, 404, ErrorCodes.FileNotFound, null, null,
+            0, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0, 0, 0);
+
+        var line = CsvSessionFormatter.WriteText([session]).Split("\r\n", StringSplitOptions.RemoveEmptyEntries)[1];
+
+        Assert.Contains(",'=1+1,", line);
+        Assert.Contains("'=cmd|' /C calc'!A0", line);
+    }
+
     [Fact]
     public async Task Export_contains_pseudonyms_and_never_the_client_id_itself()
     {

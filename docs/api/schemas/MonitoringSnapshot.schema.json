@@ -7,6 +7,7 @@
   "description": "Payload of every `snapshot` event of the live stream.",
   "required": [
     "generatedAt",
+    "sampledAt",
     "activeSessions",
     "totalBytesPerSecond",
     "transfers",
@@ -15,7 +16,13 @@
   "properties": {
     "generatedAt": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "When the snapshot was built; `transfers` and `activeSessions` are as of this moment."
+    },
+    "sampledAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "End of the one-second sample that `totalBytesPerSecond`, the session speeds and `windows` come from. Equal to `generatedAt` for the regular snapshot of every second; older for an extra snapshot sent when a transfer started or ended. Before the first sample it equals `generatedAt`."
     },
     "activeSessions": {
       "type": "integer",
@@ -24,7 +31,7 @@
     "totalBytesPerSecond": {
       "type": "number",
       "minimum": 0,
-      "description": "Everything the server sent during the last measurement second, bytes per second."
+      "description": "Everything the server sent during the last measurement second (the sample ending at `sampledAt`), bytes per second."
     },
     "transfers": {
       "type": "array",

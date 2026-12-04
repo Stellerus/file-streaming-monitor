@@ -3,13 +3,19 @@ sequenceDiagram
     participant A as API
     participant L as LiveFeed
     participant M as MetricsTicker
+    participant T as TransferTracker
     B->>A: GET /api/admin/monitoring/stream?access_token=…
     A->>L: subscribe
-    A-->>B: event: snapshot (immediately)
+    A-->>B: retry: 2000, then event: snapshot (immediately)
+    opt a transfer starts or ends
+        T->>L: extra snapshot at once (≤ 1 per 200 ms)
+        L-->>A: snapshot
+        A-->>B: event: snapshot
+    end
     loop every 1 s
         M->>M: sample bytes sent and speeds (MonitoringPipeline)
         M->>L: publish snapshot
         L-->>A: newest snapshot (old ones dropped for slow clients)
         A-->>B: event: snapshot
     end
-    Note over B,A: connection lost → EventSource reconnects,<br/>first event is a full snapshot again
+    Note over B,A: connection lost → reconnect<br/>(by EventSource, or by the app after an HTTP error),<br/>first event is a full snapshot again

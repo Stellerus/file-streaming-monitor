@@ -23,6 +23,7 @@ Requirements: Docker (Docker Desktop on Windows/macOS, Docker Engine + Compose p
 
 ```bash
 cp .env.example .env              # PowerShell: Copy-Item .env.example .env — then set ADMIN_TOKEN in .env
+# put a few test files into data/files/ (the catalog), e.g. a video of 100–200 MB
 docker compose up --build -d      # server and admin web app
 docker compose ps                 # both services "healthy"
 ```
@@ -32,8 +33,14 @@ docker compose ps                 # both services "healthy"
 * Catalog: <http://localhost:8080/api/files> (files from `data/files/`) · health: <http://localhost:8080/health>
 * Android client: server address `http://<computer IP>:8080` (emulator: `http://10.0.2.2:8080`)
 
-Without Docker: `dotnet run --project server/src/FileStreaming.Server` (.NET 9 SDK) and
+Without Docker: `dotnet run --project server/src/FileStreaming.Server` (.NET 9 SDK; the launch profile in
+`Properties/launchSettings.json` sets port 8080 and the `data/` folders of the repository) and
 `cd admin && npm install && npm run dev` (Node.js 26 LTS, web app on <http://localhost:5173>).
+
+Commands in this README use `curl -o NUL` (Windows); on Linux and macOS write `curl -o /dev/null`. In PowerShell
+call `curl.exe`, not the `curl` alias.
+
+Licence: all rights reserved (diploma project; no licence for reuse is granted).
 
 **No keys or passwords are stored in the repository.** The administrator token is read from `.env` (ignored by
 Git) or the `Admin__Token` environment variable; if it is not set, the server generates a temporary token at
@@ -49,7 +56,7 @@ start-up and prints it in the log.
 | API description | Contract-first OpenAPI 3.0.3 — [`openapi.yaml`](docs/api/reference/openapi.yaml), [online reference](https://stellerus.github.io/file-streaming-monitor/api/reference/) | <http://localhost:8080/swagger>; `ContractTests` check that the server implements every operation |
 | Centralised error handling | `Result<T>` → [`Problems.cs`](server/src/FileStreaming.Server/Problems.cs); unexpected errors → [`UnexpectedExceptionHandler.cs`](server/src/FileStreaming.Server/Errors/UnexpectedExceptionHandler.cs) | `curl -i http://localhost:8080/api/files/missing.bin` → 404 `application/problem+json` with `code` |
 | Structured logging | JSON console logs, `LoggerMessage` events with named properties — [`appsettings.json`](server/src/FileStreaming.Server/appsettings.json), [`TransferTracker.cs`](server/src/FileStreaming.Application/Sessions/TransferTracker.cs) | `docker compose logs server` after a download |
-| Production deployment | Same Compose file + Caddy (HTTPS) — [`deploy/`](deploy/README.md) | Public instance (address in the submission email) |
+| Production deployment | Prepared: the same Compose file + Caddy (HTTPS), ports bound to the host, step-by-step guide — [`deploy/`](deploy/README.md); the Compose profile and the Caddy configuration are validated in CI | **Not running yet at the time of submission**; the public address will be sent separately once the VPS is up. Locally: `docker compose --profile public config` |
 | Unit tests ≥ 70 % of business logic | [`server/tests/FileStreaming.UnitTests`](server/tests/FileStreaming.UnitTests); threshold in CI; measured 97.8 % of lines, 94 % of branches | GitHub Actions → CI → job `server` → coverage summary; locally see [docs/backend.md](docs/backend.md#tests) |
 
 ## Containerization: requirement map
@@ -73,17 +80,17 @@ Full description: [docs/realtime.md](docs/realtime.md).
 
 | Claimed | Where | How to verify |
 |---|---|---|
-| Real events in near real time: bytes sent, session started, session ended — from real downloads | [`FileEndpoints.cs`](server/src/FileStreaming.Server/FileEndpoints.cs), [`CountingStream.cs`](server/src/FileStreaming.Server/Http/CountingStream.cs), [`TransferTracker.cs`](server/src/FileStreaming.Application/Sessions/TransferTracker.cs) | Start a download (`curl -o NUL --limit-rate 5M http://localhost:8080/api/files/<file>/content`): it appears on <http://localhost:3000> within a second |
+| Real events in near real time: bytes sent, session started, session ended — from real downloads; a started or ended transfer is pushed at once | [`FileEndpoints.cs`](server/src/FileStreaming.Server/FileEndpoints.cs), [`CountingStream.cs`](server/src/FileStreaming.Server/Http/CountingStream.cs), [`TransferTracker.cs`](server/src/FileStreaming.Application/Sessions/TransferTracker.cs), [`LiveSnapshots.cs`](server/src/FileStreaming.Application/Monitoring/LiveSnapshots.cs) | Start a download (`curl -o NUL --limit-rate 5M http://localhost:8080/api/files/<file>/content`): it appears on <http://localhost:3000> at once; unit test `A_started_or_ended_session_is_published_at_once_without_waiting_for_the_next_tick` |
 | Full event path documented (source → backend → channel → UI) | [docs/realtime.md → Event path](docs/realtime.md#event-path) | Diagram and step table with files |
 | Real-time data and target delay with reasoning (≤ 1 s, BA K3/NFR-06) | [docs/realtime.md → What is real-time](docs/realtime.md#what-is-real-time-and-how-fast) | — |
 | Event source and transfer format | [docs/realtime.md → Transfer format](docs/realtime.md#transfer-format), [OpenAPI `streamMonitoring`](docs/api/reference/openapi.yaml), [`MonitoringSnapshot`](docs/api/schemas/MonitoringSnapshot.schema.json) | `curl -N -H "Authorization: Bearer <token>" http://localhost:8080/api/admin/monitoring/stream` |
 | Real-time delivery channel (SSE) with `retry` and event `id` | [`AdminEndpoints.cs`](server/src/FileStreaming.Server/AdminEndpoints.cs) (`StreamAsync`), [`LiveFeed.cs`](server/src/FileStreaming.Infrastructure/Live/LiveFeed.cs) | Same curl command; integration test `Live_stream_sends_a_snapshot_event_at_once` |
 | Processing as events arrive: counting, per-session speed, sliding windows 5 s / 60 s (average, peak, p95, concurrency, outcomes, error rate) | [`Application/Monitoring`](server/src/FileStreaming.Application/Monitoring) — [`TransferCounters`](server/src/FileStreaming.Application/Monitoring/TransferCounters.cs), [`ThroughputSampler`](server/src/FileStreaming.Application/Monitoring/ThroughputSampler.cs), [`SlidingWindowAggregator`](server/src/FileStreaming.Application/Monitoring/SlidingWindowAggregator.cs) | Windows table on the dashboard; unit tests `SlidingWindowAggregatorTests`, `ThroughputSamplerTests` |
 | Processing isolated in a dedicated module; layered ingestion → processing → storage → serving | [`Application/Monitoring`](server/src/FileStreaming.Application/Monitoring), [`MonitoringPipeline`](server/src/FileStreaming.Application/Monitoring/LiveSnapshots.cs) | [docs/realtime.md → Architecture](docs/realtime.md#architecture-ingestion-processing-storage-serving) |
-| API for the current state | `GET /api/admin/stats`, `GET /api/admin/sessions?status=active`, first event of the stream | <http://localhost:8080/swagger> |
-| Dynamic visualisation without reload; message on lost connection | [`DashboardPage.tsx`](admin/src/pages/dashboard/DashboardPage.tsx), [`useLiveMonitoring.ts`](admin/src/features/live/useLiveMonitoring.ts), [`AppLayout.tsx`](admin/src/layouts/AppLayout.tsx) | `docker compose restart server` while the dashboard is open: "Reconnecting…", then "Live" |
+| API for the current state | `GET /api/admin/monitoring/snapshot` (latest live snapshot as JSON), `GET /api/admin/stats`, `GET /api/admin/sessions?status=active`, first event of the stream | <http://localhost:8080/swagger> |
+| Dynamic visualisation without reload; message on lost connection (no stale values shown as live) | [`DashboardPage.tsx`](admin/src/pages/dashboard/DashboardPage.tsx), [`useLiveMonitoring.ts`](admin/src/features/live/useLiveMonitoring.ts), [`AppLayout.tsx`](admin/src/layouts/AppLayout.tsx) | `docker compose restart server` while the dashboard is open: "Reconnecting…" with a banner, then "Live" |
 | Stream security: token, access limits, pseudonymised personal data in the stream, API, export and logs | [`AdminTokenFilter.cs`](server/src/FileStreaming.Server/Security/AdminTokenFilter.cs), [`RateLimits.cs`](server/src/FileStreaming.Server/Security/RateLimits.cs), [`ClientIdMasker.cs`](server/src/FileStreaming.Application/Privacy/ClientIdMasker.cs), [`SessionMapper.cs`](server/src/FileStreaming.Application/Sessions/SessionMapper.cs) | Download with `-H "X-Client-Id: test"`: dashboard, sessions and export show `c_…`, never `test`; integration test `Client_id_sent_by_a_client_never_appears_in_admin_responses` |
-| Fault tolerance: reconnection (also after a 502 during a server restart), slow clients, failing steps, restart | [docs/realtime.md → Fault tolerance](docs/realtime.md#fault-tolerance), [`reconnect.ts`](admin/src/features/live/reconnect.ts) | `docker compose restart server` with the dashboard open; e2e test *the dashboard opens a new live stream by itself…*; unit test `Observers_receive_every_sample_and_a_failing_one_does_not_stop_the_pipeline` |
+| Fault tolerance: reconnection (also after a 502 during a server restart and after a silent connection), slow clients, failing steps, clean restart | [docs/realtime.md → Fault tolerance](docs/realtime.md#fault-tolerance), [`reconnect.ts`](admin/src/features/live/reconnect.ts) | `docker compose restart server` with the dashboard open; e2e test *the dashboard opens a new live stream by itself…*; unit test `Observers_receive_every_sample_and_a_failing_one_does_not_stop_the_pipeline` |
 | Technology choices, scaling | [docs/realtime.md → Technology choices](docs/realtime.md#technology-choices), [Scaling](docs/realtime.md#scaling) | — |
 | Low latency for many clients (measured) | [`tools/sse_latency.py`](tools/sse_latency.py) in CI: 100 clients, delivery latency and event-to-client time | GitHub Actions → CI → job `containers` → summary "Live stream latency" |
 

@@ -31,10 +31,3 @@ rules:
     then:
       field: tags
       function: truthy
-overrides:
-  # MonitoringSnapshot is the JSON in each `data:` line of the SSE stream. OpenAPI 3.0 cannot attach a schema to
-  # text/event-stream events, so it is named in the description (same exception as in .redocly.lint-ignore.yaml).
-  - files:
-      - 'docs/api/reference/openapi.yaml#/components/schemas/MonitoringSnapshot'
-    rules:
-      oas3-unused-component: 'off'

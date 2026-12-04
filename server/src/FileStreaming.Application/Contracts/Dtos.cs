@@ -45,10 +45,14 @@ public sealed record StatsDto(
 
 /// <summary>
 /// Payload of every "snapshot" event of the live stream (GET /api/admin/monitoring/stream).
+/// <see cref="GeneratedAt"/> is when the snapshot was built (the transfers are as of that moment);
+/// <see cref="SampledAt"/> is the end of the one-second sample that the speeds and windows come from. An extra
+/// snapshot after a session change has a new GeneratedAt and the SampledAt of the previous sample.
 /// New fields may be added in minor API versions; clients must ignore unknown fields.
 /// </summary>
 public sealed record MonitoringSnapshot(
     DateTimeOffset GeneratedAt,
+    DateTimeOffset SampledAt,
     int ActiveSessions,
     double TotalBytesPerSecond,
     IReadOnlyList<SessionDto> Transfers,

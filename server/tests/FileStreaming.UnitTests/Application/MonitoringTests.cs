@@ -263,6 +263,45 @@ public class MonitoringPipelineTests
     }
 
     [Fact]
+    public async Task A_started_or_ended_session_is_published_at_once_without_waiting_for_the_next_tick()
+    {
+        var app = new TestServices();
+        app.Pipeline.Tick();
+        var afterTick = app.Feed.Latest!.Sequence;
+        app.Time.Advance(TimeSpan.FromMilliseconds(300));
+
+        var session = await app.Tracker.StartAsync("a.bin", null, "dl-7", 1000);
+        var started = app.Feed.Latest!;
+        app.Time.Advance(TimeSpan.FromMilliseconds(300));
+        await app.Tracker.FinishAsync(session, new TransferOutcome(200, 1000, null, true));
+        var ended = app.Feed.Latest!;
+
+        Assert.Equal(afterTick + 1, started.Sequence);
+        Assert.Equal("dl-7", Assert.Single(started.Snapshot.Transfers).TransferId);
+        Assert.Equal(TestServices.Start.AddMilliseconds(300), started.Snapshot.GeneratedAt);
+        Assert.Equal(TestServices.Start, started.Snapshot.SampledAt); // speeds still from the last sample
+        Assert.Equal(started.Sequence + 1, ended.Sequence);
+        Assert.Empty(ended.Snapshot.Transfers);
+    }
+
+    [Fact]
+    public async Task Session_changes_publish_at_most_one_extra_snapshot_per_gap()
+    {
+        var app = new TestServices();
+        app.Pipeline.Tick();
+        var afterTick = app.Feed.Latest!.Sequence;
+
+        await app.Tracker.StartAsync("a.bin", null, null, 10); // inside the gap after the tick: skipped
+        app.Time.Advance(MonitoringPipeline.MinimumGap);
+        await app.Tracker.StartAsync("b.bin", null, null, 10);  // published, with both sessions
+        await app.Tracker.StartAsync("c.bin", null, null, 10);  // inside the gap again: skipped
+
+        Assert.Equal(afterTick + 1, app.Feed.Latest!.Sequence);
+        Assert.Equal(2, app.Feed.Latest.Snapshot.ActiveSessions);
+        Assert.Equal(3, app.Pipeline.Tick().Snapshot.ActiveSessions); // the next tick shows everything
+    }
+
+    [Fact]
     public void Current_frame_is_the_latest_one_or_a_fresh_one_before_the_first_tick()
     {
         var app = new TestServices();
@@ -287,6 +326,38 @@ public class MonitoringPipelineTests
 
         Assert.Same(published, frames.Current);
         Assert.Equal(1, app.Feed.Subscribers);
+    }
+
+    [Fact]
+    public async Task A_slow_subscriber_gets_only_the_newest_frames_and_unsubscribes_on_dispose()
+    {
+        var app = new TestServices();
+        var snapshot = app.Builder.Build(null);
+        var subscription = app.Feed.Subscribe();
+
+        for (var i = 1; i <= 10; i++)
+        {
+            app.Feed.Publish(new SnapshotFrame(i, snapshot, ReadOnlyMemory<byte>.Empty)); // nobody reads meanwhile
+        }
+
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var received = new List<long>();
+        try
+        {
+            await foreach (var frame in subscription.ReadAllAsync(cancel.Token))
+            {
+                received.Add(frame.Sequence);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The queue is empty: the stream would wait for the next frame.
+        }
+
+        Assert.Equal(new long[] { 7, 8, 9, 10 }, received);
+        Assert.Equal(1, app.Feed.Subscribers);
+        subscription.Dispose();
+        Assert.Equal(0, app.Feed.Subscribers);
     }
 
     [Fact]

@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-11-24T12:00:00.4+00:00",
+  "sampledAt": "2026-11-24T12:00:00+00:00",
+  "activeSessions": 1,
+  "totalBytesPerSecond": 2490368.0,
+  "transfers": [
+    {
+      "id": "0b7e5a1c-2d3f-4e5a-9b8c-7d6e5f4a3b2c",
+      "fileName": "archive-2gb.zip",
+      "clientId": "c_4be1a09f3d27",
+      "transferId": "dl-43",
+      "status": "active",
+      "statusCode": null,
+      "errorCode": null,
+      "rangeStart": null,
+      "rangeEnd": null,
+      "bytesExpected": 2147483648,
+      "bytesSent": 314572800,
+      "startedAt": "2026-11-24T11:58:00+00:00",
+      "endedAt": null,
+      "durationMs": 120400,
+      "averageBytesPerSecond": 2612726.2,
+      "currentBytesPerSecond": 2490368.0
+    }
+  ],
+  "windows": [
+    {
+      "seconds": 5,
+      "coveredSeconds": 5.0,
+      "bytesSent": 12451840,
+      "averageBytesPerSecond": 2490368.0,
+      "peakBytesPerSecond": 2621440.0,
+      "p95SessionBytesPerSecond": 2621440.0,
+      "peakActiveSessions": 1,
+      "sessionsStarted": 0,
+      "completed": 0,
+      "interrupted": 0,
+      "failed": 0,
+      "errorRate": 0.0
+    },
+    {
+      "seconds": 60,
+      "coveredSeconds": 60.0,
+      "bytesSent": 151519232,
+      "averageBytesPerSecond": 2525320.5,
+      "peakBytesPerSecond": 2752512.0,
+      "p95SessionBytesPerSecond": 2686976.0,
+      "peakActiveSessions": 2,
+      "sessionsStarted": 3,
+      "completed": 1,
+      "interrupted": 1,
+      "failed": 1,
+      "errorRate": 0.3333
+    }
+  ]
+}

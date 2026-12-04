@@ -101,12 +101,12 @@ public sealed class CsvSessionFormatter : ISessionExportFormatter
             string[] fields =
             [
                 s.Id.ToString(),
-                s.TransferId ?? "",
-                s.ClientId ?? "",
-                s.FileName,
-                s.Status,
+                Text(s.TransferId),
+                Text(s.ClientId),
+                Text(s.FileName),
+                Text(s.Status),
                 Number(s.StatusCode),
-                s.ErrorCode ?? "",
+                Text(s.ErrorCode),
                 Number(s.RangeStart),
                 Number(s.RangeEnd),
                 Number(s.BytesExpected),
@@ -125,6 +125,15 @@ public sealed class CsvSessionFormatter : ISessionExportFormatter
     private static string Number(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
 
     private static string Number(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
+
+    /// <summary>
+    /// Text that came from a client (file name, transfer id) must not run as a formula when a researcher opens the
+    /// export in a spreadsheet (CSV injection, OWASP): a leading = + - @ tab or CR is prefixed with an apostrophe.
+    /// </summary>
+    public static string NeutraliseFormula(string value) =>
+        value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
+
+    private static string Text(string? value) => value is null ? "" : NeutraliseFormula(value);
 
     private static string Escape(string field) =>
         field.IndexOfAny([',', '"', '\r', '\n']) < 0 ? field : "\"" + field.Replace("\"", "\"\"") + "\"";

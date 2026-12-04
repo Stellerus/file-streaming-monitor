@@ -30,7 +30,7 @@ resume, video seeking), per-transfer session metrics, live monitoring and export
 | Files | `GET /api/files` · `GET /api/files/{name}` · `GET /api/files/{name}/content` (Range) | — |
 | Sessions | `GET /api/admin/sessions` (paged) · `GET /api/admin/sessions/{id}` | Bearer |
 | Statistics | `GET /api/admin/stats` | Bearer |
-| Monitoring | `GET`/`PUT /api/admin/monitoring` · `GET /api/admin/monitoring/stream` (SSE) | Bearer |
+| Monitoring | `GET`/`PUT /api/admin/monitoring` · `GET /api/admin/monitoring/snapshot` · `GET /api/admin/monitoring/stream` (SSE) | Bearer (stream: also `access_token`) |
 | Export | `GET /api/admin/export/sessions?format=csv\|json` | Bearer |
 
 ## Conventions

@@ -5,10 +5,10 @@ flowchart LR
     AND -->|"HTTP: catalog, file content + Range"| API
     SPA -->|"HTTP + Bearer token,<br/>SSE live stream"| API
     CLI -->|HTTP| API
-    subgraph SRV["File Streaming server (Docker)"]
+    subgraph SRV["File Streaming server (Docker Compose: server + admin)"]
         API["REST API<br/>ASP.NET Core"]
         ST[("Storage folder<br/>data/files")]
-        SS[("Session store<br/>in memory")]
+        SS[("Session journal<br/>SQLite")]
         API --- ST
         API --- SS
     end

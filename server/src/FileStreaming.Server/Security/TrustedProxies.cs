@@ -2,9 +2,10 @@ using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
 
 /// <summary>
-/// Real client address behind the admin web app's nginx (or another reverse proxy). X-Forwarded-For is trusted only
-/// from the networks in Proxy:KnownNetworks (comma-separated CIDR, for example the Docker network 172.16.0.0/12);
-/// from anyone else it is ignored, so clients cannot fake their address to escape the rate limit.
+/// Real client address behind the admin web app's nginx and, on the public instance, Caddy in front of it.
+/// X-Forwarded-For is trusted only from the addresses in Proxy:KnownNetworks (comma-separated CIDR; Docker Compose
+/// gives the two proxy containers fixed addresses, see docker-compose.yml). From anyone else it is ignored, so
+/// clients cannot fake their address to escape the rate limit.
 /// </summary>
 public static class TrustedProxies
 {
@@ -14,6 +15,10 @@ public static class TrustedProxies
         services.AddOptions<ForwardedHeadersOptions>().Configure<IConfiguration>((options, configuration) =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+            // Up to two proxies (Caddy → nginx → server). Entries are taken from the right only while they come from
+            // a known proxy, so the first untrusted address — the real client — is the one the rate limit sees.
+            options.ForwardLimit = 2;
 
             var networks = (configuration["Proxy:KnownNetworks"] ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

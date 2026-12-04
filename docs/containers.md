@@ -22,10 +22,10 @@ The Android client is a mobile app and is not containerised; it connects to the 
 ```mermaid
 flowchart LR
     subgraph host["Docker host"]
-        subgraph net["Compose network file-streaming-monitor_default"]
-            admin["admin<br/>nginx + React SPA<br/>:8080"]
+        subgraph net["Compose network 172.30.0.0/24"]
+            admin["admin · 172.30.0.10<br/>nginx + React SPA<br/>:8080"]
             server["server<br/>ASP.NET Core API<br/>:8080"]
-            proxy["proxy (profile public)<br/>Caddy, TLS<br/>:80 :443"]
+            proxy["proxy (profile public) · 172.30.0.11<br/>Caddy, TLS<br/>:80 :443"]
         end
         files[("./data/files<br/>bind mount, read-only")]
         db[("server-db<br/>named volume<br/>SQLite journal")]
@@ -45,6 +45,11 @@ flowchart LR
   journal (SQLite in the named volume `server-db`, kept across restarts, rebuilds and `docker compose down`;
   removed only by `docker compose down -v`).
 * `proxy` starts only with `--profile public` on the public demo host ([deploy/README.md](../deploy/README.md)).
+* The network has a fixed subnet and the two proxies have fixed addresses. The server trusts `X-Forwarded-For`
+  only from these two addresses (`TRUSTED_PROXY_NETWORKS`, at most two hops: Caddy → nginx → server). Requests to
+  the published ports arrive through the gateway 172.30.0.1, which is not trusted, so a client cannot fake its
+  address to escape the rate limit. If 172.30.0.0/24 is already used on a host, change the subnet, the two
+  addresses and `TRUSTED_PROXY_NETWORKS` together.
 
 ## Files
 
@@ -56,6 +61,7 @@ flowchart LR
 | [`server/Dockerfile.dockerignore`](../server/Dockerfile.dockerignore) | Build context of the server image: an allow-list (only `server/src`, `Directory.Build.props`, `openapi.yaml`) |
 | [`server/Dockerfile.baseline`](../server/Dockerfile.baseline) | The original naive server Dockerfile, kept only to measure the optimisations |
 | [`admin/Dockerfile`](../admin/Dockerfile) · [`admin/.dockerignore`](../admin/.dockerignore) | Admin web app image and its build context |
+| [`admin/Dockerfile.baseline`](../admin/Dockerfile.baseline) | A naive single-stage admin Dockerfile, kept only to measure the optimisations |
 | [`admin/nginx/default.conf.template`](../admin/nginx/default.conf.template) | nginx: SPA routing, asset caching, unbuffered `/api` proxy, `/healthz` |
 | [`deploy/Caddyfile`](../deploy/Caddyfile) | HTTPS reverse proxy of the public instance |
 | [`tools/measure_containers.sh`](../tools/measure_containers.sh) | Measures build time, image size, rebuild time, cold start and memory |
@@ -98,21 +104,29 @@ Optimisations, each compared in the measurements with `server/Dockerfile.baselin
 | Health check | `wget -q --spider http://127.0.0.1:8080/healthz` |
 | Size | see [Measurements](#measurements) |
 
-Optimisations: multi-stage build (Node.js and `node_modules` are not in the final image, only the static files);
-dependency layer (`package*.json` + `npm ci` before the source); `.dockerignore` excludes `node_modules`, test
-reports, e2e tests and docs; hashed assets are cached by browsers for a year, `index.html` is never cached.
+Optimisations, compared in the measurements with `admin/Dockerfile.baseline` (single stage: the full Node.js image
+with `node_modules` and the sources, served by the Vite preview server as root):
+
+1. **Multi-stage build.** Node.js and `node_modules` are not in the final image, only the built static files.
+2. **Dependency layer.** `package*.json` and `npm ci` come before the sources, so a code change reuses the cached
+   dependencies.
+3. **Minimal build context.** `.dockerignore` excludes `node_modules`, test reports, e2e tests and docs.
+4. **A production web server instead of a development tool**, non-root, with a health check; hashed assets are
+   cached by browsers for a year, `index.html` is never cached.
 
 ### `caddy:2.8-alpine` (public instance only)
 
 Official Caddy image, used unchanged with [`deploy/Caddyfile`](../deploy/Caddyfile). Chosen because it obtains and
-renews Let's Encrypt certificates by itself (NFR-09: TLS outside the test network) with a five-line configuration.
+renews Let's Encrypt certificates by itself (NFR-09: TLS outside the test network) with a short configuration that
+CI validates (`caddy validate`).
 
 ## Containers
 
 | | `server` | `admin` | `proxy` (profile `public`) |
 |---|---|---|---|
 | Role | API, file delivery, monitoring, session journal | Web app + same-origin API proxy | HTTPS termination for the public instance |
-| Ports (host → container) | `${SERVER_PORT:-8080}` → 8080 | `${ADMIN_PORT:-3000}` → 8080 | 80 → 80, 443 → 443 |
+| Ports (host → container) | `${SERVER_PORT:-8080}` → 8080 (public instance: `127.0.0.1:8080`) | `${ADMIN_PORT:-3000}` → 8080 (public instance: `127.0.0.1:3000`) | 80 → 80, 443 → 443 |
+| Address on the network | assigned by Docker | 172.30.0.10 (fixed) | 172.30.0.11 (fixed) |
 | Volumes | `./data/files` → `/data/files` (read-only); `server-db` → `/data/db` | — | `./deploy/Caddyfile` (read-only); `caddy-data`, `caddy-config` (certificates) |
 | Environment | see [Variables](#environment-variables) | `API_UPSTREAM=server:8080` | `PUBLIC_DOMAIN` |
 | Health check | `--health` every 10 s, timeout 3 s, 3 retries, start period 15 s | `/healthz` every 10 s | — |
@@ -120,10 +134,14 @@ renews Let's Encrypt certificates by itself (NFR-09: TLS outside the test networ
 | CPU / memory limit | `${SERVER_CPUS:-2.0}` / `${SERVER_MEMORY:-512M}` (reservation 128M) | `${ADMIN_CPUS:-0.5}` / `${ADMIN_MEMORY:-64M}` | 0.5 / 64M |
 | Hardening | non-root, `read_only` root file system + `tmpfs /tmp`, `no-new-privileges` | non-root, `no-new-privileges` | — |
 | Restart | `unless-stopped` (NFR-08) | `unless-stopped` | `unless-stopped` |
+| Stop | `stop_grace_period: 15s`: live streams end at once, transfers still running after 5 s are aborted and saved as interrupted | default (10 s) | default (10 s) |
 | Logs | JSON, one event per line (structured logging of the server), rotated 3 × 10 MB | nginx access log, rotated 3 × 10 MB | JSON, rotated |
 
-After a crash the container restarts; on start the server closes sessions that were left `active` in the journal
-as `interrupted` (NFR-08) and logs how many.
+On `docker compose stop` or `restart` the server ends the open live streams at once (the dashboards reconnect to
+the new instance by themselves) and aborts transfers that are still running after 5 s, so their sessions are saved
+as `interrupted` with the bytes sent. After a crash (no clean stop) the container restarts and the server closes
+sessions that were left `active` as `interrupted` (NFR-08) and logs how many; their byte counts are those written
+at the start, because a crash leaves no time to save them.
 
 ## Environment variables
 
@@ -131,14 +149,15 @@ Set in `.env` (template: [`.env.example`](../.env.example)); every variable is o
 
 | Variable | Default | Passed to the server as | Meaning |
 |---|---|---|---|
-| `ADMIN_TOKEN` | empty | `Admin__Token` | Administrator token. Empty: a temporary token is generated and printed in the log (development only) |
+| `ADMIN_TOKEN` | empty | `Admin__Token` | Administrator token. Empty: a temporary token is generated and printed in the log (development only); shorter than 16 characters: a warning in the log |
+| `ADMIN_TOKEN_SHA256` | empty | `Admin__TokenSha256` | Alternative for production: hex SHA-256 of the token, so the server never holds the token itself; takes precedence when set |
 | `CLIENT_ID_KEY` | empty | `Privacy__ClientIdKey` | Key for pseudonyms of client ids in the API, exports, the live stream and logs (HMAC-SHA-256). Empty: random key per start, so pseudonyms change after a restart |
-| `TRUSTED_PROXY_NETWORKS` | `172.16.0.0/12` | `Proxy__KnownNetworks` | Networks whose `X-Forwarded-For` is trusted (the nginx of `admin` on the Docker network) |
+| `TRUSTED_PROXY_NETWORKS` | `172.30.0.10/32,172.30.0.11/32` | `Proxy__KnownNetworks` | Addresses whose `X-Forwarded-For` is trusted: the fixed addresses of `admin` (nginx) and `proxy` (Caddy) |
 | `ADMIN_RATE_LIMIT` | `300` | `RateLimit__AdminPermitPerMinute` | Requests per minute and client IP to `/api/admin/*` |
 | `MONITORING_ENABLED` | `true` | `Monitoring__Enabled` | Session tracking at start-up; `false` = plain-HTTP baseline of the experiments |
 | `RUN_LABEL` | `docker` | `Experiment__RunLabel` | Label stored with every session to tell experiment series apart |
 | `LOG_LEVEL` | `Information` | `Logging__LogLevel__Default` | Server log level |
-| `SERVER_PORT` / `ADMIN_PORT` | `8080` / `3000` | — | Host ports |
+| `SERVER_PORT` / `ADMIN_PORT` | `8080` / `3000` | — | Host ports; may include an address, e.g. `127.0.0.1:8080` on the public instance so that only Caddy (HTTPS) is reachable from outside |
 | `SERVER_CPUS` / `SERVER_MEMORY` | `2.0` / `512M` | — | Limits of `server` |
 | `ADMIN_CPUS` / `ADMIN_MEMORY` | `0.5` / `64M` | — | Limits of `admin` |
 | `IMAGE_TAG` | `latest` | — | Tag of the built images |
@@ -146,7 +165,6 @@ Set in `.env` (template: [`.env.example`](../.env.example)); every variable is o
 
 Set inside the server image (not meant to be changed): `ASPNETCORE_HTTP_PORTS=8080`,
 `Storage__Path=/data/files`, `Persistence__SqlitePath=/data/db/sessions.db`.
-Optional for production: `Admin__TokenSha256` (hex SHA-256 of the token instead of the token itself).
 
 No secret is stored in the repository or baked into an image: `.env` is ignored by Git and by every build context.
 
@@ -154,12 +172,13 @@ No secret is stored in the repository or baked into an image: `.env` is ignored 
 
 | | CPU | RAM | Disk |
 |---|---|---|---|
-| Whole system (`server` + `admin`) | 1 vCPU | 1 GB | ≈ 0.5 GB for the images + the catalog files |
+| Running the system (`server` + `admin`, images built elsewhere or already built) | 1 vCPU | 1 GB | ≈ 0.5 GB for the images + the catalog files |
+| Building the images on the same host (`docker compose up --build`) | 2 vCPU | 2 GB | ≈ 3 GB more for the .NET SDK and Node.js build images and caches |
 | Recommended for throughput experiments | 2 vCPU | 2 GB | — |
 
-Reasoning: measured, the server uses 47 MiB idle and 66 MiB with 20 parallel downloads, the admin container 4 MiB
-(see [Measurements](#measurements)); the Compose limits (512 MiB + 64 MiB) leave a wide margin, and the rest of
-1 GB is for the OS and Docker. File delivery streams from disk in 64 KB blocks,
+Reasoning: the measured memory of the running containers ([Measurements](#measurements)) is far below the Compose
+limits (512 MiB + 64 MiB), and the rest of 1 GB is for the OS and Docker. Building needs more: `dotnet publish`
+and `npm ci` + `vite build` run in the large SDK and Node.js images. File delivery streams from disk in 64 KB blocks,
 so memory does not grow with file size. For throughput experiments raise or remove `SERVER_CPUS`: a CPU limit caps
 the transfer speed.
 
@@ -174,27 +193,7 @@ cold start = `docker run` until the first successful health response; memory whe
 parallel downloads of a 50 MB file.
 
 <!-- MEASUREMENTS:START -->
-CI run of 3 Dec 2026, GitHub-hosted runner (Linux x86_64, Docker 29.4.2), no build cache:
-
-| Metric | Server, baseline | Server, optimised | Change | Admin web app |
-|---|---|---|---|---|
-| Build without cache, s | 22.7 | 12.0 | −47 % | 11.1 |
-| Rebuild after a one-line code change, s | 13.2 | 6.6 | −50 % | — |
-| Image size, MiB | 106.9 | 53.3 | −50 % | 20.3 |
-| Cold start to the first healthy response, s | 1.2 | 1.2 | — | see note |
-| Memory when idle, MiB | 47.2 | 47.2 | — | 4.4 |
-| Peak memory, 20 parallel downloads of 50 MB, MiB | 79.6 | 65.7 | −17 % | — |
-
-* **Size and build time** come from the multi-stage build with the chiseled runtime (no shell, no package
-  manager, no ICU) and from the restore layer: after a code change the NuGet restore is taken from the cache, so
-  only the compilation runs again.
-* **Cold start** is the same for both server images: it is dominated by the .NET start-up and the database
-  migration, not by the image.
-* **Memory** does not grow with the file size (files are streamed in 64 KB blocks): 20 parallel 50 MB downloads
-  add about 20 MiB.
-* **Note.** The admin cold start of this run was not valid (the runner's wall clock was adjusted during the
-  measurement); the script now measures with a monotonic clock. The current value is in the summary of the latest
-  CI run (job `containers`).
+*Measured values are filled in from the CI run of 4 Dec 2026 (before/after for both images).*
 <!-- MEASUREMENTS:END -->
 
 ## Docker Desktop and transfer metrics

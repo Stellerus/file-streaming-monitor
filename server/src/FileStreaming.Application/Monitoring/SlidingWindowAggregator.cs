@@ -7,6 +7,8 @@ namespace FileStreaming.Application.Monitoring;
 /// Processing stage of the real-time module: sliding time windows over the per-second samples (the last 5 s for
 /// "right now", the last 60 s for the trend). Receives every sample as an <see cref="IMetricsSampleObserver"/>,
 /// keeps only the samples of the longest window in memory (about 60) and computes the aggregates on request.
+/// Window membership is measured with the samples' monotonic interval lengths, not with wall-clock times, so an
+/// adjustment of the system clock cannot move samples in or out of a window.
 /// </summary>
 public sealed class SlidingWindowAggregator : IMetricsSampleObserver
 {
@@ -15,8 +17,12 @@ public sealed class SlidingWindowAggregator : IMetricsSampleObserver
 
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(WindowSeconds.Max());
 
+    // Interval lengths are measured, so they are never exactly 1.000 s; this tolerance keeps "5 samples = 5 s".
+    private const double Epsilon = 0.001;
+
     private readonly Lock _gate = new();
     private readonly Queue<MetricsSample> _samples = new();
+    private double _keptSeconds;
 
     /// <inheritdoc />
     public void OnSample(MetricsSample sample)
@@ -24,9 +30,12 @@ public sealed class SlidingWindowAggregator : IMetricsSampleObserver
         lock (_gate)
         {
             _samples.Enqueue(sample);
-            while (_samples.Peek().At <= sample.At - Longest)
+            _keptSeconds += sample.ElapsedSeconds;
+
+            // Drop the oldest samples as long as the rest still covers the longest window.
+            while (_samples.Count > 1 && _keptSeconds - _samples.Peek().ElapsedSeconds >= Longest.TotalSeconds - Epsilon)
             {
-                _samples.Dequeue();
+                _keptSeconds -= _samples.Dequeue().ElapsedSeconds;
             }
         }
     }
@@ -44,8 +53,9 @@ public sealed class SlidingWindowAggregator : IMetricsSampleObserver
     }
 
     /// <summary>
-    /// Aggregates the samples that end within <paramref name="seconds"/> before the last one. A sample covers the
-    /// interval (At - ElapsedSeconds, At], so with one sample per second a 5 s window holds the last 5 samples.
+    /// Aggregates the newest samples that together cover <paramref name="seconds"/>: walking back from the latest
+    /// sample, a sample belongs to the window while the time already covered is shorter than the window. With one
+    /// sample per second a 5 s window holds the last 5 samples.
     /// </summary>
     internal static MonitoringWindow Aggregate(int seconds, IReadOnlyList<MetricsSample> samples)
     {
@@ -54,8 +64,13 @@ public sealed class SlidingWindowAggregator : IMetricsSampleObserver
             return new MonitoringWindow(seconds, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
 
-        var start = samples[^1].At - TimeSpan.FromSeconds(seconds);
-        var window = samples.Where(s => s.At > start).ToList();
+        var window = new List<MetricsSample>();
+        var coveredBefore = 0.0;
+        for (var i = samples.Count - 1; i >= 0 && coveredBefore < seconds - Epsilon; i--)
+        {
+            window.Add(samples[i]);
+            coveredBefore += samples[i].ElapsedSeconds;
+        }
 
         var covered = window.Sum(s => s.ElapsedSeconds);
         var bytes = window.Sum(s => s.BytesDelta);

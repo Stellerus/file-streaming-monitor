@@ -61,6 +61,10 @@ public static class AdminEndpoints
 
         admin.MapGet("/monitoring/stream", StreamAsync);
 
+        // The current snapshot without opening a stream (the same JSON as the latest stream event).
+        admin.MapGet("/monitoring/snapshot", (MonitoringPipeline pipeline) =>
+            Results.Bytes(pipeline.CurrentFrame().Json.ToArray(), "application/json"));
+
         admin.MapGet("/export/sessions", async (string? format, ExportService export, CancellationToken cancel) =>
         {
             var result = await export.ExportAsync(format, cancel);
@@ -77,9 +81,13 @@ public static class AdminEndpoints
     // Server-Sent Events: the reconnect delay, the current snapshot right away, then one per second (NFR-06).
     // Every snapshot is complete, so a client that reconnects needs no replay: Last-Event-ID is not needed and the
     // first event after a reconnect is simply the latest snapshot.
-    private static async Task StreamAsync(HttpContext http, ISnapshotFeed feed, MonitoringPipeline pipeline)
+    private static async Task StreamAsync(
+        HttpContext http, ISnapshotFeed feed, MonitoringPipeline pipeline, IHostApplicationLifetime lifetime)
     {
-        var cancel = http.RequestAborted;
+        // The stream never ends by itself: it stops when the client goes away or when the server is stopping, so a
+        // restart is not held up by open dashboards (they reconnect to the new instance).
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted, lifetime.ApplicationStopping);
+        var cancel = stop.Token;
         http.Response.Headers.ContentType = "text/event-stream";
         http.Response.Headers.CacheControl = "no-cache";
         http.Response.Headers["X-Accel-Buffering"] = "no"; // tells nginx not to buffer the stream
@@ -101,7 +109,7 @@ public static class AdminEndpoints
         }
         catch (OperationCanceledException)
         {
-            // The client disconnected.
+            // The client disconnected or the server is stopping.
         }
     }
 

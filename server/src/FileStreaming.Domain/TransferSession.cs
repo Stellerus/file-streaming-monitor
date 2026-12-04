@@ -123,8 +123,9 @@ public sealed class TransferSession
 
     /// <summary>
     /// Ends the session with the outcome of the HTTP response. The rules (NFR-11, US-2.4):
-    /// 416 → failed with range_not_satisfiable; 5xx → failed with server_error; client went away or fewer bytes
-    /// than expected → interrupted (pause, cancel and network loss look the same to the server); otherwise completed.
+    /// 416 → failed with range_not_satisfiable; 5xx → failed with server_error; 304 (the client's cached copy is
+    /// still valid, no body) → completed with nothing expected; client went away or fewer bytes than expected →
+    /// interrupted (pause, cancel and network loss look the same to the server); otherwise completed.
     /// </summary>
     /// <exception cref="InvalidSessionTransitionException">The session has already ended.</exception>
     public TransferEnd Finish(TransferOutcome outcome, DateTimeOffset now)
@@ -139,6 +140,11 @@ public sealed class TransferSession
         else if (outcome.StatusCode >= 500)
         {
             end = new TransferEnd(SessionStatus.Failed, outcome.StatusCode, ErrorCodes.ServerError, outcome.Range, expected, now);
+        }
+        else if (outcome.StatusCode == 304)
+        {
+            // Conditional request (If-None-Match / If-Modified-Since): the answer has no body by definition.
+            end = new TransferEnd(SessionStatus.Completed, outcome.StatusCode, null, null, 0, now);
         }
         else if (outcome.ClientAborted || BytesSent < expected)
         {

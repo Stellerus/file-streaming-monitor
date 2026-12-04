@@ -16,11 +16,16 @@ internal sealed class TestServices
     {
         Options = options ?? new MonitoringOptions();
         Masker = new HmacClientIdMasker(new PrivacyOptions { ClientIdKey = "test-key" }, NullLogger<HmacClientIdMasker>.Instance);
-        Tracker = new TransferTracker(Active, Journal, Counters, Masker, Time, NullLogger<TransferTracker>.Instance);
         Sampler = new ThroughputSampler(Counters, Active, Time);
         Builder = new SnapshotBuilder(Active, Windows, Masker, Time);
         Pipeline = new MonitoringPipeline(
-            Sampler, Builder, Feed, [Windows, .. (observers ?? Array.Empty<IMetricsSampleObserver>())], NullLogger<MonitoringPipeline>.Instance);
+            Sampler,
+            Builder,
+            Feed,
+            [Windows, .. (observers ?? Array.Empty<IMetricsSampleObserver>())],
+            Time,
+            NullLogger<MonitoringPipeline>.Instance);
+        Tracker = new TransferTracker(Active, Journal, Counters, Pipeline, Masker, Time, NullLogger<TransferTracker>.Instance);
         Queries = new SessionQueryService(Journal, Active, Pipeline, Masker, Time);
         Export = new ExportService(Journal, Active, [new CsvSessionFormatter(), new JsonSessionFormatter()], Masker, Time);
     }

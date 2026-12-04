@@ -44,7 +44,9 @@ $env:Admin__Token="my-long-random-token"; dotnet run --project server/src/FileSt
 ```
 
 With Docker the server listens on <http://localhost:8080> and the admin web app on <http://localhost:3000>
-(containers: [docs/containers.md](../../containers.md)); `dotnet run` prints its URL in the console.
+(containers: [docs/containers.md](../../containers.md)). `dotnet run` uses the launch profile
+`server/src/FileStreaming.Server/Properties/launchSettings.json`: also port 8080, catalog `data/files/` and
+journal `data/db/` of the repository.
 
 ## 4. First requests
 

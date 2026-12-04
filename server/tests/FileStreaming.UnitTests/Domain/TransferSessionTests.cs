@@ -82,6 +82,18 @@ public class TransferSessionTests
     }
 
     [Fact]
+    public void Not_modified_completes_with_nothing_expected_instead_of_looking_interrupted()
+    {
+        var session = Start(1000);
+
+        var end = session.Finish(new TransferOutcome(304, null, null, false), T0);
+
+        Assert.Equal(SessionStatus.Completed, end.Status);
+        Assert.Equal(0, end.BytesExpected);
+        Assert.Null(end.ErrorCode);
+    }
+
+    [Fact]
     public void Server_error_fails_with_server_error()
     {
         var session = Start();

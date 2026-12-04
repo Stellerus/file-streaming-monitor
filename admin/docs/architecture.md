@@ -93,7 +93,7 @@ HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 X-Total-Count: 2
 
-[{"id":"6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f","fileName":"lecture-01.mp4","clientId":"android-7f3a",
+[{"id":"6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f","fileName":"lecture-01.mp4","clientId":"c_4be1a09f3d27",
   "transferId":"dl-42","status":"completed","statusCode":200,"errorCode":null,"rangeStart":null,"rangeEnd":null,
   "bytesExpected":52428800,"bytesSent":52428800,"startedAt":"2026-11-24T11:59:54+00:00",
   "endedAt":"2026-11-24T12:00:19+00:00","durationMs":25000,"averageBytesPerSecond":2097152.0,"currentBytesPerSecond":0}, …]
@@ -177,7 +177,7 @@ and _Connecting… / Reconnecting…_ for the live stream.
 | `src/shared/lib/format.test.ts`               | unit                               | Sizes, speeds, durations, percentages                                                                                    |
 | `src/shared/ui/DataTable.test.tsx`            | component                          | Sorting by header, `aria-sort`, row activation by mouse and keyboard                                                     |
 | `src/pages/login/LoginPage.test.tsx`          | component                          | Form validation, server rejection (401), successful sign-in stores the token and navigates                               |
-| `e2e/admin.spec.ts`                           | e2e (Playwright, desktop + mobile) | Sign-in validation → live dashboard; sessions search / filter / sort / details / not found; 401 → signed out with reason |
+| `e2e/admin.spec.ts`                           | e2e (Playwright, desktop + mobile) | Sign-in validation → live dashboard; sessions search / filter / sort / details / not found; live stream reopened after an HTTP error; 401 → signed out with reason |
 
 ## 10. Accessibility and responsive layout
 

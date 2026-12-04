@@ -12,16 +12,21 @@ export interface ThroughputPoint {
 export const liveSnapshotAtom = atom<MonitoringSnapshot | null>(null);
 export const liveStatusAtom = atom<LiveStatus>('off');
 
-/** Total throughput of the last 60 snapshots (about one minute) for the dashboard chart. */
+/** Total throughput of the last 60 one-second samples (about one minute) for the dashboard chart. */
 export const throughputHistoryAtom = atom<ThroughputPoint[]>([]);
 
 export const HISTORY_LENGTH = 60;
 
 export const recordSnapshotAtom = atom(null, (get, set, snapshot: MonitoringSnapshot) => {
   set(liveSnapshotAtom, snapshot);
-  const point = {
-    time: Date.parse(snapshot.generatedAt) || Date.now(),
-    bytesPerSecond: snapshot.totalBytesPerSecond,
-  };
-  set(throughputHistoryAtom, [...get(throughputHistoryAtom), point].slice(-HISTORY_LENGTH));
+  // One chart point per sample: extra snapshots after a session change and the repeated latest snapshot after a
+  // reconnect carry a sample that is already on the chart.
+  const time = Date.parse(snapshot.sampledAt ?? snapshot.generatedAt) || Date.now();
+  const history = get(throughputHistoryAtom);
+  const last = history[history.length - 1];
+  if (last && time <= last.time) return;
+  set(
+    throughputHistoryAtom,
+    [...history, { time, bytesPerSecond: snapshot.totalBytesPerSecond }].slice(-HISTORY_LENGTH),
+  );
 });

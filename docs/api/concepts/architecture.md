@@ -27,7 +27,7 @@ Files come from a mounted folder; sessions are stored in SQLite and exported for
 | **File content** | get whole / byte range | `FileEndpoints`, `CountingStream` | RFC 9110 ranges; `ETag` + `If-Range` for safe resume |
 | **Session** (one delivery) | list (paged), get | `TransferTracker`, `SessionQueryService`, `SqliteSessionJournal` | Created by every content request while monitoring is on |
 | **Statistics** | get for a period | `SessionQueryService.StatsAsync` | Error rate and errors by `code` |
-| **Monitoring** | get, set; live stream | `MonitoringSwitch`, `MonitoringPipeline`, `LiveFeed`, `MetricsTicker` | SSE snapshot every second |
+| **Monitoring** | get, set; current snapshot; live stream | `MonitoringSwitch`, `MonitoringPipeline`, `LiveFeed`, `MetricsTicker` | SSE snapshot every second and at once when a transfer starts or ends |
 | **Export** | CSV / JSON | `ExportService`, `AdminEndpoints` | File download with `Content-Disposition` |
 
 ### Server components
@@ -61,6 +61,9 @@ groups them with `X-Transfer-Id`. See [Tutorial 1](../guides/tutorials/01-resuma
 ![Admin request](diagrams/seq-admin.png)
 
 Order of checks for every `/api/admin/*` request: **rate limit → authentication → validation → handler**.
+One exception: query parameters and bodies that the framework cannot convert at all (for example `from=yesterday`
+or a body that is not JSON) are rejected with `400 validation_failed` while binding, which runs before the token
+check; such a request learns nothing but the error.
 Each step ends the request with its own Problem Details response, so a client can tell the reasons apart
 by `status` and `code`.
 

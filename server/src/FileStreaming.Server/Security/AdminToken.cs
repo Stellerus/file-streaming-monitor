@@ -34,8 +34,18 @@ public sealed class AdminToken
                 token);
         }
 
+        else if (token.Trim().Length < MinimumLength)
+        {
+            logger.LogWarning(
+                "Admin:Token is shorter than {MinimumLength} characters; use a long random value (e.g. openssl rand -hex 16)",
+                MinimumLength);
+        }
+
         _hash = Hash(token.Trim());
     }
+
+    /// <summary>Shorter tokens are accepted (tests, local runs) but logged as a warning.</summary>
+    public const int MinimumLength = 16;
 
     /// <summary>True when <paramref name="presented"/> is the administrator token.</summary>
     public bool Matches(string? presented) =>

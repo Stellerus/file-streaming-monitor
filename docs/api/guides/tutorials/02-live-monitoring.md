@@ -56,9 +56,13 @@ as `access_token` (use this only over HTTPS outside a local test setup):
     const s = JSON.parse(event.data);
     document.getElementById("active").textContent = s.activeSessions;
     document.getElementById("speed").textContent = (s.totalBytesPerSecond / 1048576).toFixed(1);
-    document.getElementById("transfers").innerHTML = s.transfers
-      .map(t => `<li>${t.fileName}: ${Math.round(100 * t.bytesSent / t.bytesExpected)} %</li>`)
-      .join("");
+    // textContent, not innerHTML: file names come from clients and must not be interpreted as HTML.
+    document.getElementById("transfers").replaceChildren(...s.transfers.map(t => {
+      const li = document.createElement("li");
+      const percent = t.bytesExpected > 0 ? Math.round(100 * t.bytesSent / t.bytesExpected) : 100;
+      li.textContent = `${t.fileName}: ${percent} %`;
+      return li;
+    }));
   });
 
   source.onerror = () => console.warn("Stream lost; EventSource reconnects automatically.");
@@ -68,7 +72,9 @@ as `access_token` (use this only over HTTPS outside a local test setup):
 A ready-to-open version of this page is [`examples/live-dashboard.html`](../../examples/live-dashboard.html); the
 full admin web app (`admin/` in the repository) uses the same stream.
 
-Serve the page from the same origin as the API (or open it from `http://localhost:8080`) to avoid CORS issues.
+Serve the page from the same origin as the API: the server sends no CORS headers, so a page opened from a file or
+from another port cannot read the stream. The admin web app (<http://localhost:3000>) is the complete version of
+this page and already runs on the API's origin through its nginx.
 `EventSource` reconnects by itself after a network error; the first event after reconnecting is a full snapshot,
 so the page never needs to merge partial updates.
 
@@ -80,7 +86,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 ```
 
 ```json
-{"activeSessions":0,"sessionsTotal":30,"completed":19,"interrupted":8,"failed":3,"errorRate":0.1364,
+{"activeSessions":0,"sessionsTotal":30,"completed":19,"interrupted":8,"failed":3,"errorRate":0.1,
  "bytesSentTotal":734003200,"errorsByType":{"file_not_found":2,"range_not_satisfiable":1}, "...": "..."}
 ```
 

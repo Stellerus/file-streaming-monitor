@@ -67,7 +67,7 @@ Another API address: `API_PROXY_TARGET=http://192.168.1.20:8080 npm run dev` (se
 | Logging                                    | `src/shared/lib/logger.ts`                                                                                                                                                                                         |
 | ESLint + Prettier                          | `eslint.config.js`, `.prettierrc.json`                                                                                                                                                                             |
 | Unit tests (≥ 3)                           | `httpClient`, `sessionsQuery`, `validation`, `format`, `DataTable`, `LoginPage` (`*.test.ts(x)`)                                                                                                                   |
-| E2E tests (1–2)                            | `e2e/admin.spec.ts` — 3 scenarios × desktop + mobile                                                                                                                                                               |
+| E2E tests (1–2)                            | `e2e/admin.spec.ts` — 4 scenarios × desktop + mobile                                                                                                                                                              |
 | No secrets in code                         | token entered at sign-in, kept in `sessionStorage` (or `localStorage` on request)                                                                                                                                  |
 
 ### Beyond the minimum

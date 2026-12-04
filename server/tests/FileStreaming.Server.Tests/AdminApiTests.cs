@@ -37,6 +37,17 @@ public class AdminApiTests(StorageFactory factory) : IClassFixture<StorageFactor
         Assert.Equal("application/problem+json", withoutToken.Content.Headers.ContentType?.MediaType);
     }
 
+    [Theory]
+    [InlineData("/api/admin/sessions")]
+    [InlineData("/api/admin/stats")]
+    [InlineData("/api/admin/export/sessions")]
+    public async Task Token_in_the_query_string_is_accepted_only_by_the_live_stream(string url)
+    {
+        var response = await Anonymous.GetAsync($"{url}?access_token={StorageFactory.AdminToken}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task Download_is_recorded_as_a_completed_session_with_range_and_volume()
     {

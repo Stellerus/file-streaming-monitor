@@ -39,15 +39,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Compose file is valid
-        run: cp .env.example .env && docker compose config --quiet
+      - name: Compose file and Caddy configuration are valid
+        run: |
+          cp .env.example .env && docker compose config --quiet
+          docker compose --profile public config --quiet
+          docker run --rm -e PUBLIC_DOMAIN=demo.example.org -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.8-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Measure images (build time, size, rebuild, cold start, memory)
         run: |
           tools/measure_containers.sh measurements
           cat measurements/containers.md >> "$GITHUB_STEP_SUMMARY"
       - name: Whole system starts and becomes healthy
         run: |
-          # A throwaway token for this run only; it is never stored in the repository.
+          # A throwaway token for this run only; it is never stored in the repository. The admin rate limit is
+          # raised because the latency test opens 2 × 100 stream connections from one address within a minute.
           sed -i "s/^ADMIN_TOKEN=.*/ADMIN_TOKEN=$(openssl rand -hex 16)/; s/^ADMIN_RATE_LIMIT=.*/ADMIN_RATE_LIMIT=1000/" .env
           mkdir -p data/files && head -c 1048576 /dev/urandom > data/files/sample.bin
           head -c 314572800 /dev/zero > data/files/load-300mb.bin

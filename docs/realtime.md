@@ -10,9 +10,10 @@ reported, refresh interval ≤ 1 s; **US-4.1** — the dashboard shows a started
 
 | Event | Source and trigger | Frequency | Carried data |
 |---|---|---|---|
-| **Bytes sent** | A real download: an Android client, a browser or curl requests `GET /api/files/{name}/content` (whole file or a byte range); every block the server writes to the response | One per 64 KB block (≈ 1 600 per second at 100 MB/s) | Session, number of bytes |
+| **Bytes sent** | A real download: an Android client, a browser or curl requests `GET /api/files/{name}/content` (whole file or a byte range); every block read from the file and handed to the response | One per block of up to 64 KB (≈ 1 600 per second at 100 MB/s) | Session, number of bytes |
 | **Session started** | The same request, after the name, the file and the range are checked | One per request | File, client pseudonym, transfer id, expected bytes, time |
-| **Session ended** | End of the HTTP response: completed, interrupted (the client went away or stopped reading) or failed (5xx, 416); a request refused before any data (404, 400) is a started-and-failed session | One per request | Status, HTTP code, error code, bytes, duration |
+| **Session ended** | End of the HTTP response: completed (also `304 Not Modified`), interrupted (the client went away or stopped reading) or failed (5xx, 416) | One per request | Status, HTTP code, error code, bytes, duration |
+| **Request refused** | A request refused before any data (400 invalid name, 404 unknown file) | One per request | Recorded directly as a failed session; counted in `failed`, not in `sessionsStarted` |
 
 The events come only from real transfers; there is no simulated or pre-recorded data. Without downloads the
 stream still sends a snapshot every second, with zero speed and no transfers.
@@ -58,18 +59,18 @@ flowchart LR
 | Step | What happens | Where |
 |---|---|---|
 | 1. Source | A client downloads a file; each written block is counted by a stream wrapper | [`FileEndpoints.cs`](../server/src/FileStreaming.Server/FileEndpoints.cs), [`CountingStream.cs`](../server/src/FileStreaming.Server/Http/CountingStream.cs) |
-| 2. Ingestion | `TransferTracker` adds the bytes to the session and to global counters (one atomic add, no allocation, no lock); start and end update counters, the active-session registry and the journal | [`TransferTracker.cs`](../server/src/FileStreaming.Application/Sessions/TransferTracker.cs), [`TransferCounters.cs`](../server/src/FileStreaming.Application/Monitoring/TransferCounters.cs) |
+| 2. Ingestion | `TransferTracker` adds the bytes to the session and to the global counter (two atomic adds per block, no lock, no database access); start and end update the counters, the active-session registry and the journal, and ask for an immediate snapshot (`ILiveUpdateTrigger`) | [`TransferTracker.cs`](../server/src/FileStreaming.Application/Sessions/TransferTracker.cs), [`TransferCounters.cs`](../server/src/FileStreaming.Application/Monitoring/TransferCounters.cs) |
 | 3. Processing | Once per second the sampler takes the difference of the counters → one `MetricsSample` (bytes, started, completed, interrupted, failed, speed of each active session); observers receive it — the sliding-window aggregator keeps the last 60 s | [`ThroughputSampler.cs`](../server/src/FileStreaming.Application/Monitoring/ThroughputSampler.cs), [`SlidingWindowAggregator.cs`](../server/src/FileStreaming.Application/Monitoring/SlidingWindowAggregator.cs) |
-| 4. Snapshot | The builder combines the sample, the active sessions and the windows; client ids become pseudonyms; the JSON is serialised **once** for all subscribers and numbered | [`LiveSnapshots.cs`](../server/src/FileStreaming.Application/Monitoring/LiveSnapshots.cs) |
+| 4. Snapshot | Every second, and at once when a transfer starts or ends (at most one extra snapshot per 200 ms), the builder combines the active sessions as they are now with the speeds and windows of the latest sample; client ids become pseudonyms; the JSON is serialised **once** for all subscribers and numbered | [`LiveSnapshots.cs`](../server/src/FileStreaming.Application/Monitoring/LiveSnapshots.cs) |
 | 5. Delivery | `LiveFeed` puts the frame into a bounded queue of every subscriber; the SSE endpoint writes it and flushes | [`LiveFeed.cs`](../server/src/FileStreaming.Infrastructure/Live/LiveFeed.cs), [`AdminEndpoints.cs`](../server/src/FileStreaming.Server/AdminEndpoints.cs) |
 | 6. Proxy | nginx of the web app passes the stream through without buffering | [`default.conf.template`](../admin/nginx/default.conf.template) |
-| 7. Client | `EventSource` receives the event; the hook stores the snapshot and the speed history in global state | [`useLiveMonitoring.ts`](../admin/src/features/live/useLiveMonitoring.ts), [`live.ts`](../admin/src/shared/state/live.ts) |
+| 7. Client | `EventSource` receives the event; the hook stores the snapshot and the speed history (one point per sample) in global state | [`useLiveMonitoring.ts`](../admin/src/features/live/useLiveMonitoring.ts), [`live.ts`](../admin/src/shared/state/live.ts) |
 | 8. Screen | The dashboard re-renders the tiles, the chart, the transfer table and the windows table, without a page reload | [`DashboardPage.tsx`](../admin/src/pages/dashboard/DashboardPage.tsx) |
 
 The whole real-time module is in one place: [`server/src/FileStreaming.Application/Monitoring`](../server/src/FileStreaming.Application/Monitoring)
 (counters, sampler, windows, snapshot builder, pipeline). It depends only on interfaces; the HTTP layer only hosts
-the one-second timer ([`MetricsTicker.cs`](../server/src/FileStreaming.Server/Hosting/MetricsTicker.cs)) and the
-SSE endpoint. Unit tests: [`MonitoringTests.cs`](../server/tests/FileStreaming.UnitTests/Application/MonitoringTests.cs).
+the one-second timer ([`MetricsTicker.cs`](../server/src/FileStreaming.Server/Hosting/MetricsTicker.cs)), the SSE
+endpoint and the snapshot endpoint. Unit tests: [`MonitoringTests.cs`](../server/tests/FileStreaming.UnitTests/Application/MonitoringTests.cs).
 
 ## Architecture: ingestion, processing, storage, serving
 
@@ -84,6 +85,7 @@ SSE endpoint. Unit tests: [`MonitoringTests.cs`](../server/tests/FileStreaming.U
 
 | Data | Origin | On screen | Target delay |
 |---|---|---|---|
+| A transfer started or ended | Stream (extra snapshot at once) | Dashboard: transfers table, "Active transfers" | Milliseconds; ≤ 1 s required (K3) |
 | Active transfers: file, client pseudonym, bytes, progress, current speed | Stream | Dashboard: transfers table | ≤ 1 s (median), K3 |
 | Total speed of the server | Stream | Tile and one-minute chart (60 points) | ≤ 1 s |
 | Sliding windows, last 5 s and last 60 s: average and peak speed, p95 of session speeds, peak concurrency, sessions started/completed/interrupted/failed, error rate | Stream | Tiles "Error rate, last minute", "Active transfers" hint, windows table | ≤ 1 s |
@@ -95,17 +97,18 @@ a stalled or failed transfer "now", and one second is below the limit at which a
 lagging behind events they cause themselves (e.g. starting a download on the phone next to the screen). Shorter
 intervals would not add information for a person but would multiply traffic to every open dashboard.
 
-**Why one snapshot per second and not one message per event.** A single transfer at 100 MB/s produces about
-1 600 block events per second; pushing each of them to every browser would cost far more than the transfer itself
-(NFR-04: ≤ 5 % overhead) and nobody can read them. The events are therefore *ingested* continuously and exactly
-(atomic counters, so even a session that starts and ends between two samples is counted), *aggregated* in a
-one-second tumbling window, and *delivered* as one complete snapshot. Speeds need an interval anyway: a speed is
-bytes per time. This is the same micro-batch model as Spark Structured Streaming or Prometheus-style sampling, but
-pushed to the client instead of pulled.
+**Which events are pushed at once and which are aggregated.** A started or ended transfer is pushed at once: the
+tracker asks the pipeline for an extra snapshot, so the dashboard shows the change within milliseconds. Bytes are
+different: a single transfer at 100 MB/s produces about 1 600 block events per second; pushing each of them to
+every browser would cost far more than the transfer itself (NFR-04: ≤ 5 % overhead) and nobody can read them. Block
+events are therefore *ingested* continuously and exactly (atomic counters, so even a session that starts and ends
+between two samples is counted), *aggregated* in a one-second tumbling window, and *delivered* with every snapshot.
+Speeds need an interval anyway: a speed is bytes per time. Bursts of short range requests (seeking in a video) are
+limited to one extra snapshot per 200 ms; a change inside that gap appears with the next snapshot.
 
-**Delay budget (event → screen).** Wait for the next sample: 0–1 s, 0.5 s on average → serialisation: once per
-second, well under 1 ms → queue and network: measured below → React render: one frame (≈ 16 ms). The design value
-is therefore a median of about 0.5 s and a maximum of about 1 s plus delivery.
+**Delay budget (event → screen).** Session started or ended: building and serialising the snapshot (well under
+1 ms) → queue and network (measured below) → React render (one frame, ≈ 16 ms). Speed and windows: plus the wait for
+the next sample, 0–1 s. Both stay below the 1 s of K3.
 
 ## Transfer format
 
@@ -117,16 +120,20 @@ retry: 2000
 
 id: 4211
 event: snapshot
-data: {"generatedAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c…","fileName":"lecture-01.mp4","clientId":"c_4be1a09f3d27","transferId":"dl-42","status":"active",…,"bytesExpected":52428800,"bytesSent":15728640,"currentBytesPerSecond":2097152.0}],"windows":[{"seconds":5,…},{"seconds":60,…}]}
+data: {"generatedAt":"2026-11-24T12:00:01+00:00","sampledAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c…","fileName":"lecture-01.mp4","clientId":"c_4be1a09f3d27","transferId":"dl-42","status":"active",…,"bytesExpected":52428800,"bytesSent":15728640,"currentBytesPerSecond":2097152.0}],"windows":[{"seconds":5,…},{"seconds":60,…}]}
 ```
 
 * `retry: 2000` — the browser reconnects 2 s after a lost connection.
 * `id` — increasing number of the snapshot; a gap means the client was too slow and older snapshots were dropped.
+* `generatedAt` — when the snapshot was built; `sampledAt` — end of the sample the speeds and windows come from
+  (older than `generatedAt` in an extra snapshot after a session change).
 * `data` — one `MonitoringSnapshot` ([JSON Schema](api/schemas/MonitoringSnapshot.schema.json)) with the windows
   ([`MonitoringWindow`](api/schemas/MonitoringWindow.schema.json)). About 0.8 KB plus 0.4 KB per active transfer.
 
-Current state without the stream: `GET /api/admin/stats` (active sessions, current total speed, totals) and
-`GET /api/admin/sessions?status=active`. A new stream subscriber also receives the current snapshot immediately.
+Current state without the stream: `GET /api/admin/monitoring/snapshot` returns the latest snapshot as plain JSON
+(the same as the latest stream event, already built, so it costs nothing); `GET /api/admin/stats` gives the totals
+from the journal and `GET /api/admin/sessions?status=active` the active sessions. A new stream subscriber receives
+the current snapshot immediately.
 
 ## Processing
 
@@ -154,14 +161,15 @@ sessions refused before any data are counted as failed but never appear as trans
 | Live state storage | **In memory** (counters, 60 samples, active sessions) | A time-series database (InfluxDB, Prometheus) pays off for long retention and many series; the live view needs one minute. The BA keeps Prometheus as an optional extension (section 2.4) |
 | History | **SQLite journal** of sessions | Needed for statistics, export and restart (NFR-08) — see [backend.md](backend.md#database) |
 | Fan-out | **`System.Threading.Channels`, bounded, DropOldest** | A slow client must never block the timer or other clients; every snapshot is complete, so dropping old ones loses nothing |
-| Serialisation | **Once per frame** | Each subscriber only copies bytes; cost does not grow with the snapshot size × clients |
+| Serialisation | **Once per frame** | Each subscriber copies the ready JSON and writes a short `id`/`event` header; cost does not grow with the snapshot size × clients |
 
 ## Scaling
 
 * **Many dashboard clients.** The snapshot is serialised once; each connection costs one small queue and one write
-  per second. Measured below with 100 simultaneous clients.
-* **Many transfers.** Ingestion is an atomic add per block; sampling is linear in the number of *active* sessions
-  (once per second, not per event). NFR-05 asks for 20 simultaneous sessions.
+  per snapshot. Measured below with 100 simultaneous clients.
+* **Many transfers.** Ingestion is two atomic adds per block; sampling is linear in the number of *active* sessions
+  (once per second, not per event); extra snapshots after session changes are limited to five per second.
+  NFR-05 asks for 20 simultaneous sessions.
 * **Several server instances** (not needed for the diploma, but the design allows it): each instance keeps its own
   counters, so the pipeline would publish its samples to a shared channel (Redis pub/sub or NATS) and one
   aggregator would merge them before building the snapshot; `IMetricsSampleObserver` is the place to plug this in.
@@ -171,41 +179,50 @@ sessions refused before any data are counted as failed but never appear as trans
 
 ## Security and integrity
 
-* **Access.** The stream is an administrator endpoint: token required (`Authorization: Bearer` or `access_token`
-  for `EventSource`, compared by SHA-256 hash), rate limit 300 requests/min per IP, `401` with Problem Details.
+* **Access.** The stream is an administrator endpoint: token required (`Authorization: Bearer`, or `access_token`
+  for `EventSource` — accepted on the stream only; compared by SHA-256 hash), rate limit 300 requests/min per client
+  IP (taken from `X-Forwarded-For` only as set by the project's own proxies, so it cannot be faked), `401` with
+  Problem Details.
   The web app signs out when the token stops working ([`useLiveMonitoring.ts`](../admin/src/features/live/useLiveMonitoring.ts)).
 * **Token in the URL.** `EventSource` cannot send headers; nginx and Caddy do not write the stream URL into access
-  logs, and the public instance uses HTTPS ([deploy/README.md](../deploy/README.md)).
+  logs, and the public instance uses HTTPS only — its plain HTTP ports are bound to the host
+  ([deploy/README.md](../deploy/README.md)).
 * **Personal data.** Client ids are personal data when linked to a device (BA 2.8). They are pseudonymised with
   HMAC-SHA-256 and a server key (`CLIENT_ID_KEY`): `c_` + 12 hex characters, in the stream, in the REST API, in
   exports and in logs. The same id gives the same pseudonym, so sessions of one client can still be grouped; without
   the key it cannot be reversed (a plain hash of an 8-character id could be brute-forced in minutes). Discarding the
   key makes all pseudonyms anonymous. File contents and IP addresses are never part of the stream
   ([`ClientIdMasker.cs`](../server/src/FileStreaming.Application/Privacy/ClientIdMasker.cs)).
-* **Integrity.** Counters only grow and are updated atomically; every snapshot is complete and consistent at its
-  `generatedAt`; `id` numbers reveal dropped snapshots.
+* **Integrity.** Counters only grow and are updated atomically; snapshots are built and published one at a time
+  (the timer and session changes share one lock), every snapshot is complete, and `id` numbers grow by one, so a
+  gap reveals dropped snapshots.
 
 ## Fault tolerance
 
 | Failure | Behaviour |
 |---|---|
-| Network drop between browser and server | `EventSource` reconnects after 2 s (`retry`); the header shows **Reconnecting…** and the transfers card "Waiting for the live stream…"; the first event after reconnecting is a complete snapshot, nothing has to be replayed |
+| Network drop between browser and server | `EventSource` reconnects after 2 s (`retry`); the header shows **Reconnecting…**, a banner says since when the live data is missing, the tiles fall back to the statistics and the live cards show "Waiting for the live stream…" — old numbers are never shown as if they were current; the first event after reconnecting is a complete snapshot, nothing has to be replayed |
+| Silent connection (half-open TCP, stalled proxy: no error, no data) | The server sends a snapshot every second, so after 5 s without one the app treats the stream as lost and reconnects the same way ([`useLiveMonitoring.ts`](../admin/src/features/live/useLiveMonitoring.ts)) |
 | Server restarting behind nginx (the reconnection gets `502`) | Browsers close an `EventSource` for good after an HTTP error, so the app opens a new stream itself after 1 s, 2 s, 4 s … at most 15 s, with random spread so that many dashboards do not reconnect at once ([`reconnect.ts`](../admin/src/features/live/reconnect.ts), e2e test *the dashboard opens a new live stream by itself…*) |
 | Token changed or expired | On a stream error the app checks the token once per 10 s; on `401` it closes the stream and returns to sign-in with a message |
 | Slow client | Its queue keeps the 4 newest snapshots; older ones are dropped (visible as an `id` gap); the server and other clients are not slowed down |
 | Error in an aggregation step | The observer is skipped for that sample and the error is logged (event 2101); the stream continues |
 | Error in a timer tick | Logged; the next tick runs normally |
-| Server crash or restart | Docker restarts the container (`restart: unless-stopped`); sessions left `active` are closed as `interrupted` (NFR-08); the dashboard reconnects by itself |
+| Server restart (`docker compose restart`) | Open streams end at once instead of holding up the stop; transfers still running after 5 s are aborted and saved as `interrupted` with their bytes; the dashboard reconnects by itself |
+| Server crash | Docker restarts the container (`restart: unless-stopped`); sessions left `active` are closed as `interrupted` (NFR-08) |
+| System clock adjusted | Speeds and window membership use the monotonic interval lengths, so a clock step does not move samples in or out of a window |
 | Malformed event | Ignored by the client with a warning in the console; the next snapshot replaces it |
 
 ## Visualisation
 
-The dashboard ([`DashboardPage.tsx`](../admin/src/pages/dashboard/DashboardPage.tsx)) updates in place every second:
+The dashboard ([`DashboardPage.tsx`](../admin/src/pages/dashboard/DashboardPage.tsx)) updates in place with every
+snapshot (every second and at once when a transfer starts or ends):
 tiles (active transfers with the peak of the last minute, total speed with the one-minute average, error rate of the
-last minute), a throughput chart of the last 60 snapshots, the sliding-windows table (every metric for the last 5 s
+last minute), a throughput chart of the last 60 samples, the sliding-windows table (every metric for the last 5 s
 and the last minute side by side) and the table of transfers in progress with progress bars and current speeds. The header shows the stream state (Live / Connecting… / Reconnecting… / Offline).
 State lives in one place (Jotai atoms), so every view shows the same snapshot; the chart keeps a fixed buffer of 60
-points, so it moves smoothly and memory does not grow.
+points, one per sample (extra snapshots and the repeated snapshot after a reconnect add no point), so it moves
+smoothly and memory does not grow.
 
 ## Measurements
 
@@ -222,26 +239,7 @@ It runs in GitHub Actions (job `containers`, through the web app's nginx and dir
 event-to-client median exceeds 1 s. Results: job summary and artifact `container-measurements`.
 
 <!-- REALTIME-MEASUREMENTS:START -->
-CI run of 3 Dec 2026 (GitHub-hosted runner, containers of `docker-compose.yml`, a 5 MB/s download running):
-
-| Delivery latency, 100 clients for 20 s | Snapshots | Skipped | p50, ms | p95, ms |
-|---|---|---|---|---|
-| Directly from the server (`:8080`) | 2 100 | 0 | 4.7 | 10.0 |
-| Through the web app's nginx (`:3000`, the browser's path) | 2 100 | 0 | 4.3 | 9.3 |
-
-| Event to client, real downloads (10 probes) | p50, ms | p95, ms | max, ms |
-|---|---|---|---|
-| Session started → visible in the stream | 260 | 953 | 953 |
-| Download stopped → gone from the stream | 540 | 941 | 941 |
-
-* Every client received every snapshot (1.05 per second over 20 s, none skipped): 100 subscribers do not slow
-  the stream down.
-* Delivery adds about 5 ms; the event-to-client time is therefore almost entirely the wait for the next
-  one-second sample, as the delay budget above predicts: median 0.26–0.54 s, maximum below 1 s.
-  **K3 / NFR-06 are met** (median ≤ 1 s; p95 reported: 0.95 s) — without the browser's render frame (≈ 16 ms).
-* In this run the p99 and maximum of the delivery table (865 ms directly, 131 ms through nginx) came from the first
-  event of each connection: it is the latest snapshot at connect time and can be up to one second old by design.
-  The script now reports that first event separately.
+*Measured values are filled in from the CI run of 4 Dec 2026.*
 <!-- REALTIME-MEASUREMENTS:END -->
 
 Run locally (Docker running, token from `.env`, a large file in `data/files`):
@@ -255,19 +253,24 @@ python tools/sse_latency.py --url http://localhost:3000 --token <ADMIN_TOKEN> --
 
 | Claim | How to check |
 |---|---|
-| Real events in near real time | `docker compose up -d`, sign in at <http://localhost:3000>, start `curl -o NUL --limit-rate 5M -H "X-Client-Id: test" http://localhost:8080/api/files/<file>/content`: within a second the transfer appears with growing progress, the speed tile shows ≈ 5 MB/s |
-| Session end within 1 s | Stop curl (Ctrl+C): the transfer disappears, "Last 5 s" shows it as interrupted |
+| Real events in near real time | `docker compose up -d`, sign in at <http://localhost:3000>, start `curl -o NUL --limit-rate 5M -H "X-Client-Id: test" http://localhost:8080/api/files/<file>/content` (Linux/macOS: `-o /dev/null`): the transfer appears at once with growing progress, the speed tile shows ≈ 5 MB/s |
+| Session end at once | Stop curl (Ctrl+C): the transfer disappears at once, "Last 5 s" shows it as interrupted within a second |
+| Current state without the stream | `curl -H "Authorization: Bearer <token>" http://localhost:8080/api/admin/monitoring/snapshot` |
 | Errors in windows | `curl http://localhost:8080/api/files/missing.bin/content` several times: "Error rate, last minute" rises, the windows table counts the failures |
 | Raw stream format | `curl -N -H "Authorization: Bearer <token>" http://localhost:8080/api/admin/monitoring/stream` — `retry`, `id`, `event`, `data` lines, one snapshot per second |
 | Pseudonymised client ids | The stream and the sessions page show `c_…` instead of `test`; `curl … /api/admin/export/sessions` contains no `test` |
-| Reconnection | `docker compose restart server`: the header shows Reconnecting…, then Live again; the dashboard continues without reload |
-| Processing isolated and tested | [`Application/Monitoring`](../server/src/FileStreaming.Application/Monitoring); `dotnet test server/tests/FileStreaming.UnitTests` (sampler, windows, percentile, pipeline, masking) |
+| Reconnection, no stale data | `docker compose restart server`: the header shows Reconnecting… with a banner and no live values, then Live again; the dashboard continues without reload |
+| Processing isolated and tested | [`Application/Monitoring`](../server/src/FileStreaming.Application/Monitoring); `dotnet test server/tests/FileStreaming.UnitTests` (sampler, windows, percentile, pipeline, extra snapshots and their limit, masking) |
 | Latency with 100 clients | GitHub Actions → CI → job `containers` → summary "Live stream latency" |
 
 ## Limitations
 
 * One server instance; the scaling path above is described, not built.
 * Window aggregates live in memory and start empty after a restart (the session history is in the journal).
+* Session speeds are measured per one-second sample: a session that starts in the middle of an interval shows a
+  lower speed in its first sample, and peak concurrency counts the sessions active at the sampling moments.
+* After a crash (not a clean stop) the bytes of the sessions that were active are lost; the sessions are kept as
+  `interrupted`.
 * The latency measurement needs client and server on the same clock (true in CI and on one PC).
 * With Docker Desktop on Windows/macOS the port proxy reads ahead of slow clients, so server-side byte counters run
   ahead of what the client has received ([containers.md](containers.md#docker-desktop-and-transfer-metrics));

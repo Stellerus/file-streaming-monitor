@@ -13,6 +13,7 @@ public sealed partial class TransferTracker(
     IActiveSessionRegistry active,
     ISessionJournal journal,
     TransferCounters counters,
+    ILiveUpdateTrigger live,
     IClientIdMasker masker,
     TimeProvider time,
     ILogger<TransferTracker> logger)
@@ -27,6 +28,7 @@ public sealed partial class TransferTracker(
         await journal.AddAsync(session, cancellationToken);
         active.Add(session);
         counters.SessionStarted();
+        live.SessionsChanged();
 
         LogStarted(logger, session.Id, session.TransferId, masker.Mask(session.ClientId), session.FileName, fileLength);
         return session;
@@ -72,6 +74,7 @@ public sealed partial class TransferTracker(
         finally
         {
             active.Remove(session.Id);
+            live.SessionsChanged();
         }
 
         LogEnded(

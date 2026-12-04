@@ -20,3 +20,7 @@ docs/PLAN.md
 
 # Output of tools/measure_containers.sh (results are copied into docs/containers.md)
 measurements/
+
+# Python caches of the tools
+__pycache__/
+*.pyc

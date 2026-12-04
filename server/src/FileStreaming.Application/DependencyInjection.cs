@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddSingleton<IMetricsSampleObserver>(sp => sp.GetRequiredService<SlidingWindowAggregator>());
         services.AddSingleton<SnapshotBuilder>();
         services.AddSingleton<MonitoringPipeline>();
+        services.AddSingleton<ILiveUpdateTrigger>(sp => sp.GetRequiredService<MonitoringPipeline>());
         services.AddSingleton<MonitoringSwitch>();
 
         // Use cases.

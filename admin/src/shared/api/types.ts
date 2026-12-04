@@ -72,7 +72,10 @@ export interface MonitoringWindow {
 }
 
 export interface MonitoringSnapshot {
+  /** When the snapshot was built: the transfers are as of this moment. */
   generatedAt: string;
+  /** End of the one-second sample the speeds and windows come from (older for an extra snapshot after a change). */
+  sampledAt: string;
   activeSessions: number;
   totalBytesPerSecond: number;
   transfers: Session[];

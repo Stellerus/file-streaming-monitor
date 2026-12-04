@@ -33,7 +33,9 @@ How SOLID shows up in the code:
 * **Liskov substitution** — `SqliteSessionJournal` and `InMemorySessionJournal` are interchangeable behind
   `ISessionJournal` (`Persistence:Provider`); unit tests run the same use cases on the in-memory adapters.
 * **Interface segregation** — the running sessions (`IActiveSessionRegistry`, in memory, hot path) and the history
-  (`ISessionJournal`, database) are separate ports, so the download path never waits for queries.
+  (`ISessionJournal`, database) are separate ports: counting the bytes of every block never touches the database,
+  which is written once when a session starts and once when it ends. The real-time module asks for an early
+  snapshot through the one-method port `ILiveUpdateTrigger`.
 * **Dependency inversion** — Application declares the ports and Infrastructure implements them; time comes from
   `TimeProvider`, so tests control the clock.
 
@@ -95,5 +97,6 @@ The coverage report is in the job summary of GitHub Actions (job `server`) and i
 
 ## Deployment
 
-The system runs in containers ([containers.md](containers.md)); the public instance is deployed with the same
-Compose file plus an HTTPS proxy ([deploy/README.md](../deploy/README.md)).
+The system runs in containers ([containers.md](containers.md)). The public instance is prepared for a Linux VPS
+with the same Compose file plus an HTTPS proxy ([deploy/README.md](../deploy/README.md)); CI validates the `public`
+profile and the Caddy configuration. At the time of submission the public instance is not running yet.

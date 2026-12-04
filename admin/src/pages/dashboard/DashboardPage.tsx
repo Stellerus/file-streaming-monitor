@@ -3,7 +3,13 @@ import { Link } from 'react-router-dom';
 import { api } from '@/app/services';
 import { useAsync } from '@/shared/hooks/useAsync';
 import { useInterval } from '@/shared/hooks/useInterval';
-import { formatBytes, formatPercent, formatSpeed, progressFraction } from '@/shared/lib/format';
+import {
+  formatBytes,
+  formatDateTime,
+  formatPercent,
+  formatSpeed,
+  progressFraction,
+} from '@/shared/lib/format';
 import { liveSnapshotAtom, liveStatusAtom, throughputHistoryAtom } from '@/shared/state/live';
 import type { MonitoringWindow, Session } from '@/shared/api/types';
 import {
@@ -86,6 +92,8 @@ function ended(w: MonitoringWindow): number {
  * W1 Dashboard (US-4.1). Everything that changes second by second comes from the event stream: active transfers,
  * total speed and the sliding windows (last 5 s, last minute), which the server aggregates as events arrive.
  * Totals since the start of the journal come from /api/admin/stats (database history), refreshed every 10 s.
+ * While the stream is not live, no live value is shown as if it were current: a banner says since when the
+ * connection is lost, the tiles fall back to the statistics and the live cards wait for the stream.
  */
 export function DashboardPage() {
   const snapshot = useAtomValue(liveSnapshotAtom);
@@ -95,9 +103,12 @@ export function DashboardPage() {
 
   useInterval(stats.reload, 10_000);
 
-  const windows = snapshot?.windows ?? [];
-  const minute = windows.find((w) => w.seconds === 60);
   const live = liveStatus === 'live';
+  const current = live ? snapshot : null;
+  const windows = current?.windows ?? [];
+  const minute = windows.find((w) => w.seconds === 60);
+  const waitingText =
+    liveStatus === 'reconnecting' ? 'Waiting for the live stream…' : 'Connecting to the live stream…';
 
   return (
     <>
@@ -105,6 +116,14 @@ export function DashboardPage() {
         title="Dashboard"
         description="Live server load (updated every second), sliding windows of the last 5 s and the last minute, and totals of the session journal."
       />
+
+      {liveStatus === 'reconnecting' && snapshot && (
+        <div className={styles.lost} role="status">
+          <strong>Connection to the live stream lost.</strong> Last live data:{' '}
+          {formatDateTime(snapshot.generatedAt)}. Reconnecting automatically; until then the tiles show
+          statistics from the database.
+        </div>
+      )}
 
       {stats.error && !stats.data ? (
         <ErrorState error={stats.error} onRetry={stats.reload} />
@@ -114,7 +133,7 @@ export function DashboardPage() {
         <div className={styles.tiles}>
           <StatTile
             label="Active transfers"
-            value={snapshot?.activeSessions ?? stats.data.activeSessions}
+            value={current?.activeSessions ?? stats.data.activeSessions}
             hint={
               live && minute
                 ? `live · peak ${minute.peakActiveSessions} in the last minute`
@@ -123,7 +142,7 @@ export function DashboardPage() {
           />
           <StatTile
             label="Total speed"
-            value={formatSpeed(snapshot?.totalBytesPerSecond ?? stats.data.totalBytesPerSecond)}
+            value={formatSpeed(current?.totalBytesPerSecond ?? stats.data.totalBytesPerSecond)}
             hint={
               minute ? `average ${formatSpeed(minute.averageBytesPerSecond)} over the last minute` : undefined
             }
@@ -136,7 +155,7 @@ export function DashboardPage() {
               tone={minute.errorRate > 0.05 ? 'bad' : 'good'}
             />
           ) : (
-            <StatTile label="Error rate, last minute" value="—" hint="waiting for the live stream" />
+            <StatTile label="Error rate, last minute" value="—" hint={waitingText} />
           )}
           <StatTile
             label="Sessions in the journal"
@@ -173,15 +192,9 @@ export function DashboardPage() {
           title="Transfers in progress"
           actions={<Link to="/sessions?status=active">All active sessions</Link>}
         >
-          {!snapshot ? (
-            <EmptyState
-              title={
-                liveStatus === 'reconnecting'
-                  ? 'Waiting for the live stream…'
-                  : 'Connecting to the live stream…'
-              }
-            />
-          ) : snapshot.transfers.length === 0 ? (
+          {!current ? (
+            <EmptyState title={waitingText} />
+          ) : current.transfers.length === 0 ? (
             <EmptyState title="No transfers right now.">
               Start a download from the Android client or with curl.
             </EmptyState>
@@ -189,7 +202,7 @@ export function DashboardPage() {
             <DataTable
               caption="Transfers in progress"
               columns={LIVE_COLUMNS}
-              rows={snapshot.transfers}
+              rows={current.transfers}
               rowKey={(s) => s.id}
             />
           )}

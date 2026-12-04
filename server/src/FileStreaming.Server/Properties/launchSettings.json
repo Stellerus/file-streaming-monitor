@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "FileStreaming.Server": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:8080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Storage__Path": "../../../data/files",
+        "Persistence__SqlitePath": "../../../data/db/sessions.db",
+        "Experiment__RunLabel": "native"
+      }
+    }
+  }
+}

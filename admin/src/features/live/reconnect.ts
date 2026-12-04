@@ -1,3 +1,9 @@
+/**
+ * The server sends a snapshot every second; a connection that has been silent this long is treated as lost even if
+ * the browser did not report an error (half-open TCP connection, stalled proxy).
+ */
+export const STALL_MS = 5000;
+
 /** First pause before the app opens a new stream itself, in milliseconds. */
 export const FIRST_RETRY_MS = 1000;
 

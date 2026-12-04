@@ -3,7 +3,8 @@
   Code coverage of the business logic (Back-end criterion: unit tests with at least 70 % coverage).
   Measured from the unit-test project only and only for the domain and application layers, so integration tests
   cannot inflate the number. Generated code (logging source generator) is excluded.
-  Usage: dotnet test server/tests/FileStreaming.UnitTests -settings server/coverage.runsettings -collect:"XPlat Code Coverage"
+  Usage: the command is in docs/backend.md ("Tests"); it is not repeated here because an XML comment
+  cannot contain the double dash of the command-line options.
 -->
 <RunSettings>
   <DataCollectionRunSettings>
