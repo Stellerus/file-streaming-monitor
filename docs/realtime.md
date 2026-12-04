@@ -239,28 +239,39 @@ It runs in GitHub Actions (job `containers`, through the web app's nginx and dir
 event-to-client median exceeds 1 s. Results: job summary and artifact `container-measurements`.
 
 <!-- REALTIME-MEASUREMENTS:START -->
-CI run of 4 Dec 2026 (GitHub-hosted runner, containers of `docker-compose.yml`, a 5 MB/s download running):
+Two CI runs of 4 Dec 2026, #5 and #6 (GitHub-hosted runner, containers of `docker-compose.yml`, a 5 MB/s download
+running):
 
-| Delivery latency, 100 clients for 20 s | Snapshots received | Per client per second | Skipped | p50, ms | p95, ms | p99, ms | max, ms |
-|---|---|---|---|---|---|---|---|
-| Directly from the server (`:8080`) | 2 000 | 1.0 | 0 | 4.8 | 8.1 | 14.5 | 15.5 |
-| Through the web app's nginx (`:3000`, the browser's path; probes running) | 3 600 | 1.8 | 0 | 4.8 | 8.4 | 10.5 | 12.8 |
+| Delivery latency, 100 clients for 20 s | Run | Snapshots received | Per client per second | Skipped | p50, ms | p95, ms | p99, ms | max, ms |
+|---|---|---|---|---|---|---|---|---|
+| Directly from the server (`:8080`) | #5 | 2 000 | 1.0 | 0 | 4.8 | 8.1 | 14.5 | 15.5 |
+| | #6 | 2 000 | 1.0 | 0 | 4.6 | 6.9 | 7.5 | 8.0 |
+| Through the web app's nginx (`:3000`, the browser's path; probes running) | #5 | 3 600 | 1.8 | 0 | 4.8 | 8.4 | 10.5 | 12.8 |
+| | #6 | 3 000 | 1.5 | 0 | 4.6 | 7.7 | 10.0 | 11.0 |
 
-| Event to client, real downloads (10 probes) | p50, ms | p95 = max, ms |
-|---|---|---|
-| Session started → visible in the stream | 10.6 | 858 |
-| Download stopped → gone from the stream | 8.5 | 986 |
+| Event to client, real downloads (10 probes per run) | Run | p50, ms | p95 = max, ms |
+|---|---|---|---|
+| Session started → visible in the stream | #5 | 10.6 | 858 |
+| | #6 | 9.3 | 902 |
+| Download stopped → gone from the stream | #5 | 8.5 | 986 |
+| | #6 | 828 | 958 |
 
 * Every client received every snapshot, none was skipped: 100 subscribers do not slow the stream down. Through nginx
-  each client received 1.8 snapshots per second because the probes started and stopped transfers: every change
-  was pushed at once in an extra snapshot.
-* Delivery takes about 5 ms (p99 below 15 ms).
-* A started or stopped transfer reaches the clients in about 10 ms (median). The slowest of the ten probes took
-  0.86 s and 0.99 s: their change fell into the 200 ms gap after another extra snapshot and was carried by the next
-  regular snapshot. **K3 / NFR-06 are met**: median far below 1 s, p95 reported (≤ 0.99 s), without the browser's
-  render frame (≈ 16 ms).
+  each client received more than one snapshot per second because the probes started and stopped transfers: every
+  change was pushed at once in an extra snapshot.
+* Delivery takes about 5 ms (p99 at most 15 ms).
+* **A started transfer** reaches the clients in about 10 ms (median of both runs). The slowest probes (0.86 s,
+  0.90 s) fell into the 200 ms gap after another extra snapshot and were carried by the next regular snapshot.
+* **A stopped transfer** reached the clients in 8.5 ms (median) in one run and in 0.83 s in the other. The spread
+  comes from how the server *learns* that a client has gone, not from the stream: to keep the transfer active the
+  probe does not read the body, so the server is blocked writing into a full network buffer and notices the closed
+  connection only when nginx and TCP report it, which took from milliseconds to about a second in these runs. A real client that
+  reads the data (the Android app, a browser, curl) is noticed at the next write. Once the server knows, the change
+  is pushed at once.
+* **K3 / NFR-06 are met in both runs**: median ≤ 1 s for every event type, p95 reported (at most 0.99 s), measured
+  without the browser's render frame (≈ 16 ms).
 * The first event of each connection is the snapshot that is current at connect time and can be up to one second
-  old by design; it is reported separately by the script (p50 98–158 ms) and not counted above.
+  old by design; the script reports it separately (p50 73–158 ms) and does not count it above.
 <!-- REALTIME-MEASUREMENTS:END -->
 
 Run locally (Docker running, token from `.env`, a large file in `data/files`):
