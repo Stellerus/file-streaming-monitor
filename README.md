@@ -57,7 +57,7 @@ start-up and prints it in the log.
 | Centralised error handling | `Result<T>` → [`Problems.cs`](server/src/FileStreaming.Server/Problems.cs); unexpected errors → [`UnexpectedExceptionHandler.cs`](server/src/FileStreaming.Server/Errors/UnexpectedExceptionHandler.cs) | `curl -i http://localhost:8080/api/files/missing.bin` → 404 `application/problem+json` with `code` |
 | Structured logging | JSON console logs, `LoggerMessage` events with named properties — [`appsettings.json`](server/src/FileStreaming.Server/appsettings.json), [`TransferTracker.cs`](server/src/FileStreaming.Application/Sessions/TransferTracker.cs) | `docker compose logs server` after a download |
 | Production deployment | Prepared: the same Compose file + Caddy (HTTPS), ports bound to the host, step-by-step guide — [`deploy/`](deploy/README.md); the Compose profile and the Caddy configuration are validated in CI | **Not running yet at the time of submission**; the public address will be sent separately once the VPS is up. Locally: `docker compose --profile public config` |
-| Unit tests ≥ 70 % of business logic | [`server/tests/FileStreaming.UnitTests`](server/tests/FileStreaming.UnitTests); threshold in CI; measured 97.8 % of lines, 94 % of branches | GitHub Actions → CI → job `server` → coverage summary; locally see [docs/backend.md](docs/backend.md#tests) |
+| Unit tests ≥ 70 % of business logic | [`server/tests/FileStreaming.UnitTests`](server/tests/FileStreaming.UnitTests); threshold in CI; measured 97.7 % of lines, 95.1 % of branches | GitHub Actions → CI → job `server` → coverage summary; locally see [docs/backend.md](docs/backend.md#tests) |
 
 ## Containerization: requirement map
 

@@ -193,7 +193,26 @@ cold start = `docker run` until the first successful health response; memory whe
 parallel downloads of a 50 MB file.
 
 <!-- MEASUREMENTS:START -->
-*Measured values are filled in from the CI run of 4 Dec 2026 (before/after for both images).*
+CI run of 4 Dec 2026, GitHub-hosted runner (Linux x86_64, Docker 29.4.2), no build cache. "Before" are
+`server/Dockerfile.baseline` and `admin/Dockerfile.baseline` (single stage, full base image), "after" the images of
+`docker-compose.yml`. Size as reported by `docker image inspect` (`.Size`).
+
+| Metric | Server, before | Server, after | Change | Admin, before | Admin, after | Change |
+|---|---|---|---|---|---|---|
+| Build without cache, s | 21.5 | 10.4 | −52 % | 21.6 | 8.3 | −62 % |
+| Rebuild after a one-line code change, s | 9.7 | 6.3 | −36 % | — | — | — |
+| Image size, MiB | 106.9 | 53.3 | −50 % | 499.5 | 20.3 | −96 % |
+| Cold start to the first healthy response, s | 1.0 | 0.9 | — | 0.4 | 0.2 | — |
+| Memory when idle, MiB | 47.6 | 47.7 | — | 96.6 | 4.4 | −95 % |
+| Peak memory, 20 parallel downloads of 50 MB (all 20 succeeded), MiB | 83.0 | 83.7 | — | — | — | — |
+
+* **Size and build time** come from the multi-stage builds, the chiseled .NET runtime (no shell, no package
+  manager, no ICU) and nginx instead of Node.js for the web app, and from the dependency layers: after a code change
+  the NuGet restore is taken from the cache, so only the compilation runs again.
+* **Cold start** of the server is dominated by the .NET start-up and the database migration, not by the image, so
+  it barely changes. The web app starts in 0.2 s: nginx serves ready files, the baseline starts a Node.js process.
+* **Memory** of the server does not depend on the image and does not grow with the file size (files are streamed
+  in 64 KB blocks): 20 parallel 50 MB downloads add about 36 MiB. The web app needs 4 MiB instead of 97 MiB.
 <!-- MEASUREMENTS:END -->
 
 ## Docker Desktop and transfer metrics

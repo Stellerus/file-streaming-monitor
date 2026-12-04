@@ -169,14 +169,14 @@ and _Connecting… / Reconnecting…_ for the live stream.
 
 ## 9. Tests
 
-| Test                                          | Type                               | What it checks                                                                                                           |
-| --------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `src/shared/api/httpClient.test.ts`           | unit                               | Bearer header, query building, Problem Details → `ApiError` with `code`, global listener vs `silent`, network errors     |
-| `src/features/sessions/sessionsQuery.test.ts` | unit                               | Search, status filter, sorting, paging, clamping, URL round-trip and rejection of invalid parameters                     |
-| `src/shared/lib/validation.test.ts`           | unit                               | Token rules, statistics period rules                                                                                     |
-| `src/shared/lib/format.test.ts`               | unit                               | Sizes, speeds, durations, percentages                                                                                    |
-| `src/shared/ui/DataTable.test.tsx`            | component                          | Sorting by header, `aria-sort`, row activation by mouse and keyboard                                                     |
-| `src/pages/login/LoginPage.test.tsx`          | component                          | Form validation, server rejection (401), successful sign-in stores the token and navigates                               |
+| Test                                          | Type                               | What it checks                                                                                                                                                     |
+| --------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/shared/api/httpClient.test.ts`           | unit                               | Bearer header, query building, Problem Details → `ApiError` with `code`, global listener vs `silent`, network errors                                               |
+| `src/features/sessions/sessionsQuery.test.ts` | unit                               | Search, status filter, sorting, paging, clamping, URL round-trip and rejection of invalid parameters                                                               |
+| `src/shared/lib/validation.test.ts`           | unit                               | Token rules, statistics period rules                                                                                                                               |
+| `src/shared/lib/format.test.ts`               | unit                               | Sizes, speeds, durations, percentages                                                                                                                              |
+| `src/shared/ui/DataTable.test.tsx`            | component                          | Sorting by header, `aria-sort`, row activation by mouse and keyboard                                                                                               |
+| `src/pages/login/LoginPage.test.tsx`          | component                          | Form validation, server rejection (401), successful sign-in stores the token and navigates                                                                         |
 | `e2e/admin.spec.ts`                           | e2e (Playwright, desktop + mobile) | Sign-in validation → live dashboard; sessions search / filter / sort / details / not found; live stream reopened after an HTTP error; 401 → signed out with reason |
 
 ## 10. Accessibility and responsive layout

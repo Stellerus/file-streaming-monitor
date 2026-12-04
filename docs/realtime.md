@@ -239,7 +239,28 @@ It runs in GitHub Actions (job `containers`, through the web app's nginx and dir
 event-to-client median exceeds 1 s. Results: job summary and artifact `container-measurements`.
 
 <!-- REALTIME-MEASUREMENTS:START -->
-*Measured values are filled in from the CI run of 4 Dec 2026.*
+CI run of 4 Dec 2026 (GitHub-hosted runner, containers of `docker-compose.yml`, a 5 MB/s download running):
+
+| Delivery latency, 100 clients for 20 s | Snapshots received | Per client per second | Skipped | p50, ms | p95, ms | p99, ms | max, ms |
+|---|---|---|---|---|---|---|---|
+| Directly from the server (`:8080`) | 2 000 | 1.0 | 0 | 4.8 | 8.1 | 14.5 | 15.5 |
+| Through the web app's nginx (`:3000`, the browser's path; probes running) | 3 600 | 1.8 | 0 | 4.8 | 8.4 | 10.5 | 12.8 |
+
+| Event to client, real downloads (10 probes) | p50, ms | p95 = max, ms |
+|---|---|---|
+| Session started → visible in the stream | 10.6 | 858 |
+| Download stopped → gone from the stream | 8.5 | 986 |
+
+* Every client received every snapshot, none was skipped: 100 subscribers do not slow the stream down. Through nginx
+  each client received 1.8 snapshots per second because the probes started and stopped transfers: every change
+  was pushed at once in an extra snapshot.
+* Delivery takes about 5 ms (p99 below 15 ms).
+* A started or stopped transfer reaches the clients in about 10 ms (median). The slowest of the ten probes took
+  0.86 s and 0.99 s: their change fell into the 200 ms gap after another extra snapshot and was carried by the next
+  regular snapshot. **K3 / NFR-06 are met**: median far below 1 s, p95 reported (≤ 0.99 s), without the browser's
+  render frame (≈ 16 ms).
+* The first event of each connection is the snapshot that is current at connect time and can be up to one second
+  old by design; it is reported separately by the script (p50 98–158 ms) and not counted above.
 <!-- REALTIME-MEASUREMENTS:END -->
 
 Run locally (Docker running, token from `.env`, a large file in `data/files`):

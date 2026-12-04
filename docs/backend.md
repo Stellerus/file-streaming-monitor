@@ -85,7 +85,7 @@ All errors leave the server as `application/problem+json` (RFC 9457) with a mach
 | [`FileStreaming.Server.Tests`](../server/tests/FileStreaming.Server.Tests) | Integration (`WebApplicationFactory`, real SQLite) | Range delivery, security, pagination, rate limit, contract with OpenAPI |
 
 Coverage is measured on the business logic (Domain + Application) with coverlet; CI fails below 70 %. CI run of
-3 Dec 2026: **97.8 % of lines (273 of 279), 94 % of branches** — Domain 100 %, Application 97.3 %
+4 Dec 2026: **97.7 % of lines (305 of 312), 95.1 % of branches** — Domain 100 %, Application 97.2 %
 ([`coverage.runsettings`](../server/coverage.runsettings), [`tools/check_coverage.py`](../tools/check_coverage.py)).
 
 ```bash
