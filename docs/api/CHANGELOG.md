@@ -6,7 +6,7 @@ versions: [semantic versioning](guides/versioning.md).
 ## [1.2.0] – 2026-12-04
 
 ### Added
-- Live stream: `windows` in every snapshot — sliding-window aggregates of the last 5 s and the last 60 s (bytes, average and peak throughput, 95th percentile of session speeds, peak concurrency, started/completed/interrupted/failed sessions, error rate). New schema `MonitoringWindow`.
+- Live stream: `windows` in every snapshot with sliding-window aggregates of the last 5 s and the last 60 s (bytes, average and peak throughput, 95th percentile of session speeds, peak concurrency, started/completed/interrupted/failed sessions, error rate). New schema `MonitoringWindow`.
 - Live stream: `retry: 2000` at the start of the stream and an `id` (increasing snapshot number) on every event.
 - Live stream: a snapshot is also sent at once when a transfer starts or ends (at most one extra snapshot per 200 ms), so the dashboard no longer waits for the next one-second sample. New field `sampledAt` in `MonitoringSnapshot`: the end of the sample the speeds and windows come from.
 - `GET /api/admin/monitoring/snapshot`: the current live snapshot as plain JSON, without opening the stream.

@@ -20,12 +20,12 @@ Every error response is `application/problem+json` (RFC 9457):
 | `status` | yes | Same as the HTTP status |
 | `title` | yes | Short summary for logs |
 | `type` | yes | Link to the HTTP status definition |
-| `code` | for API errors | **Program logic** — switch on it; it never changes within a major version |
+| `code` | for API errors | **Program logic:** switch on it; it never changes within a major version |
 | `detail` | usually | Text that can be shown to a person |
 | `errors` | `validation_failed` only | Messages per field: `{"limit": ["limit must be between 1 and 1000."]}` |
 | `traceId` | yes | Quote it when reporting a problem; it is in the server log |
 
-Clients must not parse `title` or `detail` — they may be reworded. A `404` for an unknown URL has no `code`.
+Clients must not parse `title` or `detail`: they may be reworded. A `404` for an unknown URL has no `code`.
 
 ## Error taxonomy
 
@@ -44,7 +44,7 @@ Clients must not parse `title` or `detail` — they may be reworded. A `404` for
 ## Errors that are not errors
 
 * **Malformed or multiple ranges** (`Range: bytes=abc`, `bytes=0-1,5-9`) → `200` with the whole file (RFC 9110).
-* **Interrupted sessions** — a pause, a cancel and a network drop all look the same to the server; the session
+* **Interrupted sessions:** a pause, a cancel and a network drop all look the same to the server; the session
   becomes `interrupted` and is **not** counted in `errorRate`.
 
 ## Errors recorded in statistics

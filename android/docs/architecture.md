@@ -1,4 +1,4 @@
-# Android client — architecture, user flows and technology choices
+# Android client: architecture, user flows and technology choices
 
 ## 1. Architecture
 
@@ -33,7 +33,7 @@ interface (`FileRepository`, `SettingsStore`, `TransferController`), so tests re
 | `ui/connect`, `ui/catalog`, `ui/file`, `ui/player` | Screens and their ViewModels (one folder per feature) |
 | `ui/components` | Reusable UI components: `FileRow`, `TransferPanel`, `ConfirmDialog`, `AppTopBar`, `LoadingView`, `ErrorView`, `EmptyView` |
 | `ui/navigation` | `AppNavHost` and routes (A0–A5 of the UX specification) |
-| `ui/error` | `ErrorBus` — application-wide error events |
+| `ui/error` | `ErrorBus`: application-wide error events |
 | `ui/theme` | Colours of the UX specification (WCAG AA contrast) |
 | `data/api` | `FileStreamingApi`, models, `ApiException`, `ServerConfig` |
 | `data/download` | `DownloadEngine`, `TransferManager` |
@@ -85,15 +85,15 @@ Diagram sources: flows in [`diagrams/*.mmd`](diagrams) (Mermaid), architecture i
 
 | Need | Choice | Why | Alternatives considered |
 |---|---|---|---|
-| Language | **Kotlin** | Official language for Android; coroutines and null-safety fit network code | Java — more boilerplate, no coroutines |
-| UI framework | **Jetpack Compose + Material 3** | Modern declarative toolkit named in the requirements; state-driven UI matches MVVM; built-in semantics for accessibility; Compose UI tests | XML Views — more code for the same states, separate test tooling |
-| Architecture | **MVVM, `ViewModel` + `StateFlow`** | Android recommended architecture; state survives rotation; ViewModels are testable on the JVM | MVI — more ceremony for four screens |
-| Navigation | **Navigation Compose** | One `NavHost` mirrors the navigation scheme of the UX specification | Manual screen switching — no back stack |
-| HTTP | **OkHttp 4** | Full control of headers (`Range`, `If-Range`, `X-Transfer-Id`) and streaming of response bodies, needed for resumable downloads | Retrofit — convenient for JSON but adds nothing for byte streaming; Ktor client — larger |
-| JSON | **kotlinx.serialization** | Compile-time serializers, no reflection; `ignoreUnknownKeys` keeps the client working when the API adds fields | Gson/Moshi — reflection or extra codegen |
-| Async | **Kotlin coroutines** | Structured concurrency: pausing a download is cancelling its coroutine | RxJava — heavier, not needed |
-| Video | **Media3 ExoPlayer** | Progressive HTTP playback with range requests, seeking, error codes (US-2.2) | `MediaPlayer` — weaker error reporting and HTTP control |
-| Settings | **DataStore Preferences** | Asynchronous, safe replacement for SharedPreferences | SharedPreferences — blocking I/O on the main thread |
-| DI | **Manual (`AppContainer`)** | Small graph; no annotation processing | Hilt — justified for larger apps |
-| Tests | **JUnit 4, kotlinx-coroutines-test, MockWebServer, Compose UI test** | Pure-JVM tests for logic and ViewModels; a real HTTP server double for the download engine; Compose tests for screens | Robolectric — slower, not needed with stateless composables |
+| Language | **Kotlin** | Official language for Android; coroutines and null-safety fit network code | Java: more boilerplate, no coroutines |
+| UI framework | **Jetpack Compose + Material 3** | Modern declarative toolkit named in the requirements; state-driven UI matches MVVM; built-in semantics for accessibility; Compose UI tests | XML Views: more code for the same states, separate test tooling |
+| Architecture | **MVVM, `ViewModel` + `StateFlow`** | Android recommended architecture; state survives rotation; ViewModels are testable on the JVM | MVI: more ceremony for four screens |
+| Navigation | **Navigation Compose** | One `NavHost` mirrors the navigation scheme of the UX specification | Manual screen switching: no back stack |
+| HTTP | **OkHttp 4** | Full control of headers (`Range`, `If-Range`, `X-Transfer-Id`) and streaming of response bodies, needed for resumable downloads | Retrofit: convenient for JSON but adds nothing for byte streaming; Ktor client: larger |
+| JSON | **kotlinx.serialization** | Compile-time serializers, no reflection; `ignoreUnknownKeys` keeps the client working when the API adds fields | Gson/Moshi: reflection or extra codegen |
+| Async | **Kotlin coroutines** | Structured concurrency: pausing a download is cancelling its coroutine | RxJava: heavier, not needed |
+| Video | **Media3 ExoPlayer** | Progressive HTTP playback with range requests, seeking, error codes (US-2.2) | `MediaPlayer`: weaker error reporting and HTTP control |
+| Settings | **DataStore Preferences** | Asynchronous, safe replacement for SharedPreferences | SharedPreferences: blocking I/O on the main thread |
+| DI | **Manual (`AppContainer`)** | Small graph; no annotation processing | Hilt: justified for larger apps |
+| Tests | **JUnit 4, kotlinx-coroutines-test, MockWebServer, Compose UI test** | Pure-JVM tests for logic and ViewModels; a real HTTP server double for the download engine; Compose tests for screens | Robolectric: slower, not needed with stateless composables |
 | Minimum Android | **API 26 (Android 8.0)** | NFR-15 of the BA specification; covers practically all devices in use | — |

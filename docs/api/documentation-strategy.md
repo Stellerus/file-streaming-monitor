@@ -31,13 +31,13 @@ that it can be used in the written report.
 | Linting | Redocly CLI (`redocly.yaml`, recommended ruleset + rules below; deliberate exceptions with reasons in `.redocly.lint-ignore.yaml`), Spectral (`.spectral.yaml`, `spectral:oas` + custom rules) |
 | Example and error-format checks | `tools/check_openapi.py` (examples validated against schemas with `jsonschema`) |
 | Contract test | xUnit `ContractTests`: documented operations = implemented routes |
-| Mock server / sandbox | Prism (`npx @stoplight/prism-cli mock`) — answers with the documented examples |
+| Mock server / sandbox | Prism (`npx @stoplight/prism-cli mock`), answers with the documented examples |
 | Diagrams | Mermaid (sources in Git, rendered to PNG) |
 | Runnable examples | `.http` file (VS Code REST Client / JetBrains), Bash scripts, an HTML page |
 
 ## Standards followed
 
-* **RFC 9110** HTTP semantics — range requests (`206`, `416`, `Content-Range`, `If-Range`), conditional requests.
+* **RFC 9110** HTTP semantics: range requests (`206`, `416`, `Content-Range`, `If-Range`), conditional requests.
 * **RFC 9457** Problem Details for every error; extension members `code` and `errors`.
 * **RFC 6585** `429 Too Many Requests` with `Retry-After`.
 * **RFC 6750** Bearer token usage (`Authorization: Bearer`; query parameter only where headers are impossible).
@@ -77,7 +77,7 @@ version, the changelog entry and the Git tag change in one commit.
 
 | Gap | Impact | Plan |
 |---|---|---|
-| No HTTPS in the server itself | The token is protected only on a trusted network; documented as a security warning | TLS is terminated by a reverse proxy (Caddy) on the public instance — [deploy/README.md](../../deploy/README.md) |
+| No HTTPS in the server itself | The token is protected only on a trusted network; documented as a security warning | TLS is terminated by a reverse proxy (Caddy) on the public instance, see [deploy/README.md](../../deploy/README.md) |
 | Swagger UI and Redoc pages load from a CDN | The interactive pages need internet access | Serve the assets locally if needed |
 | SSE stream cannot be fully described by OpenAPI 3.0 | Event format is described in text and examples | Move to OpenAPI 3.2 / AsyncAPI when tool support is mature |
 | Prism mock does not validate the token value or stream events | Two scenarios need the real server | Documented in the mock-server guide |

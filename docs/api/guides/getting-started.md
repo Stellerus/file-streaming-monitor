@@ -116,12 +116,12 @@ WWW-Authenticate: Bearer
 
 ## 5. Explore the full reference
 
-* <http://localhost:8080/swagger> — Swagger UI. Press **Authorize**, paste the token, and use **Try it out**
+* <http://localhost:8080/swagger>: Swagger UI. Press **Authorize**, paste the token, and use **Try it out**
   on any endpoint.
-* <http://localhost:8080/docs> — Redoc, a readable reference with all examples.
-* [`reference/openapi.yaml`](../reference/openapi.yaml) — the specification itself; import it into Postman,
+* <http://localhost:8080/docs>: Redoc, a readable reference with all examples.
+* [`reference/openapi.yaml`](../reference/openapi.yaml): the specification itself; import it into Postman,
   Insomnia or a code generator (`openapi-generator-cli generate -i docs/api/reference/openapi.yaml -g kotlin -o client`).
-* [`examples/api.http`](../examples/api.http) — every endpoint, including edge cases, as runnable requests.
+* [`examples/api.http`](../examples/api.http): every endpoint, including edge cases, as runnable requests.
 * No server at hand? Start the [mock server](mock-server.md) from the same specification.
 
 ## 6. Things to know before integrating
@@ -134,8 +134,8 @@ WWW-Authenticate: Bearer
 
 ## 7. Next steps
 
-* [Tutorial 1: resumable download](tutorials/01-resumable-download.md) — integrate a client that survives
+* [Tutorial 1: resumable download](tutorials/01-resumable-download.md): integrate a client that survives
   network drops.
-* [Tutorial 2: live monitoring and export](tutorials/02-live-monitoring.md) — build a live dashboard and
+* [Tutorial 2: live monitoring and export](tutorials/02-live-monitoring.md): build a live dashboard and
   export the data for analysis.
-* [Architecture overview](../concepts/architecture.md) — how the server handles a request.
+* [Architecture overview](../concepts/architecture.md): how the server handles a request.

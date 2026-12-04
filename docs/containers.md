@@ -3,7 +3,7 @@
 The whole system starts with one command, as the BA requires for every installation (G4, US-6.1, NFR-15):
 
 ```bash
-cp .env.example .env              # PowerShell: Copy-Item .env.example .env — then set ADMIN_TOKEN
+cp .env.example .env              # PowerShell: Copy-Item .env.example .env; then set ADMIN_TOKEN
 docker compose up --build -d
 docker compose ps                 # both services must be "healthy"
 ```
@@ -12,7 +12,7 @@ docker compose ps                 # both services must be "healthy"
 |---|---|
 | <http://localhost:3000> | Admin web app (sign in with `ADMIN_TOKEN`) |
 | <http://localhost:8080/docs> · <http://localhost:8080/swagger> | API reference (Redoc, Swagger UI) |
-| <http://localhost:8080/api/files> | File catalog (files from `data/files/`) — the Android client uses this server address |
+| <http://localhost:8080/api/files> | File catalog (files from `data/files/`); the Android client uses this server address |
 | <http://localhost:8080/health> | Health check |
 
 The Android client is a mobile app and is not containerised; it connects to the server port.
@@ -73,11 +73,11 @@ flowchart LR
 | | |
 |---|---|
 | Purpose | REST API, file delivery with byte ranges, monitoring stream, API documentation pages; writes the session journal |
-| Build stage | `mcr.microsoft.com/dotnet/sdk:9.0` — compiles and publishes the four projects of `server/src` |
+| Build stage | `mcr.microsoft.com/dotnet/sdk:9.0`: compiles and publishes the four projects of `server/src` |
 | Runtime base | `mcr.microsoft.com/dotnet/aspnet:9.0-noble-chiseled` |
 | Why this base | Official Microsoft image with exactly the ASP.NET Core runtime the app targets. "Chiseled" Ubuntu contains only the libraries .NET needs: no shell, no package manager, no ICU (the app uses invariant globalization), runs as the non-root user `app` (UID 1654) by default. Smaller, fewer CVEs to patch, nothing for an intruder to work with |
 | Entry point | `dotnet FileStreaming.Server.dll`, port 8080 |
-| Health check | `dotnet FileStreaming.Server.dll --health` — the app checks its own `/health` (the chiseled image has no curl or wget) |
+| Health check | `dotnet FileStreaming.Server.dll --health`: the app checks its own `/health` (the chiseled image has no curl or wget) |
 | Size | see [Measurements](#measurements) |
 
 Optimisations, each compared in the measurements with `server/Dockerfile.baseline`:
@@ -98,7 +98,7 @@ Optimisations, each compared in the measurements with `server/Dockerfile.baselin
 | | |
 |---|---|
 | Purpose | Serves the built React SPA and proxies its `/api` calls to the server |
-| Build stage | `node:26-alpine` (Node.js 26 LTS, the same as in CI and on the development PC) — `npm ci` from the lock file, type check, `vite build` |
+| Build stage | `node:26-alpine` (Node.js 26 LTS, the same as in CI and on the development PC): `npm ci` from the lock file, type check, `vite build` |
 | Runtime base | `nginxinc/nginx-unprivileged:1.27-alpine` |
 | Why this base | The SPA is static files after the build, so a web server is all that is needed at run time. The official unprivileged nginx variant runs as a non-root user on port 8080 and renders configuration templates with `envsubst` at start-up (`API_UPSTREAM`). Alpine keeps it small |
 | Health check | `wget -q --spider http://127.0.0.1:8080/healthz` |
@@ -161,7 +161,7 @@ Set in `.env` (template: [`.env.example`](../.env.example)); every variable is o
 | `SERVER_CPUS` / `SERVER_MEMORY` | `2.0` / `512M` | — | Limits of `server` |
 | `ADMIN_CPUS` / `ADMIN_MEMORY` | `0.5` / `64M` | — | Limits of `admin` |
 | `IMAGE_TAG` | `latest` | — | Tag of the built images |
-| `PUBLIC_DOMAIN` | `localhost` | — (Caddy) | Domain of the public instance |
+| `PUBLIC_DOMAIN` | `localhost` | not passed (used by Caddy) | Domain of the public instance |
 
 Set inside the server image (not meant to be changed): `ASPNETCORE_HTTP_PORTS=8080`,
 `Storage__Path=/data/files`, `Persistence__SqlitePath=/data/db/sessions.db`.

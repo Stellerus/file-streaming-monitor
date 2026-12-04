@@ -1,4 +1,4 @@
-# Admin SPA — architecture and design decisions
+# Admin SPA: architecture and design decisions
 
 ## 1. Architecture diagram
 
@@ -48,7 +48,7 @@ original location, which the sign-in page returns to.
 | ----------------------- | ------------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | **Global client state** | `src/shared/state` | **Jotai** atoms in one store (`appStore`)                                                 | token and storage choice, sign-out reason, toasts, theme, live snapshot + connection status + 60-s throughput history |
 | **Server data**         | page               | `useAsync` hook (loading / error / data, abort on unmount, keep old data while reloading) | sessions, statistics, files, monitoring switch                                                                        |
-| **URL state**           | query string       | React Router `useSearchParams`                                                            | session search, status, sort, page, page size — shareable and survives reload                                         |
+| **URL state**           | query string       | React Router `useSearchParams`                                                            | session search, status, sort, page, page size; shareable and survives reload                                          |
 | **Local UI state**      | component          | `useState`                                                                                | form fields, validation errors, dialog open, menu open                                                                |
 
 **Why Jotai.** The global state is a handful of independent values read by components that are far apart
@@ -81,7 +81,7 @@ OpenAPI schemas. The full contract is [`docs/api/reference/openapi.yaml`](../../
 | `listFiles()`                                | `GET /api/files`                                               | `FileItem[]`                                    | Files                 |
 | `monitoringStreamUrl(token)`                 | `GET /api/admin/monitoring/stream?access_token=` (EventSource) | `snapshot` events with `MonitoringSnapshot`     | Layout (live)         |
 
-Example — sessions page:
+Example, sessions page:
 
 ```http
 GET /api/admin/sessions?limit=1000 HTTP/1.1
@@ -99,7 +99,7 @@ X-Total-Count: 2
   "endedAt":"2026-11-24T12:00:19+00:00","durationMs":25000,"averageBytesPerSecond":2097152.0,"currentBytesPerSecond":0}, …]
 ```
 
-Error example (token changed on the server) — handled globally, see §6:
+Error example (token changed on the server), handled globally (see §6):
 
 ```json
 {
@@ -118,15 +118,15 @@ to server paging with `offset` (the API already supports it).
 
 ## 6. Error handling and loading states
 
-| Layer               | Mechanism                                                                                                                                                                    |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rendering errors    | `ErrorBoundary` (around the whole app): logs the error, shows a recovery screen with _Reload_                                                                                |
-| API errors — global | `http.onError` listener in `src/app/services.ts` (the interceptor): **401** → clear token, go to `/login` with the reason; **403, 429, 5xx, network, timeout** → error toast |
-| API errors — page   | **404** → in-place not-found state (session details); **400** → field or form message (statistics period); any failed load → `ErrorState` with _Try again_                   |
-| Live stream errors  | `EventSource` reconnects; the header shows _Reconnecting…_; every 10 s the hook checks the token and signs out on 401                                                        |
-| Uncaught errors     | `window.onerror` / `unhandledrejection` → `logger`                                                                                                                           |
-| Messages            | `describeError()`: what happened and what to do, no stack traces                                                                                                             |
-| Logging             | `src/shared/lib/logger.ts`: console output with time and level + ring buffer of the last 100 entries (`window.__fsmLog.entries()` in the console)                            |
+| Layer              | Mechanism                                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rendering errors   | `ErrorBoundary` (around the whole app): logs the error, shows a recovery screen with _Reload_                                                                                |
+| API errors, global | `http.onError` listener in `src/app/services.ts` (the interceptor): **401** → clear token, go to `/login` with the reason; **403, 429, 5xx, network, timeout** → error toast |
+| API errors, page   | **404** → in-place not-found state (session details); **400** → field or form message (statistics period); any failed load → `ErrorState` with _Try again_                   |
+| Live stream errors | `EventSource` reconnects; the header shows _Reconnecting…_; every 10 s the hook checks the token and signs out on 401                                                        |
+| Uncaught errors    | `window.onerror` / `unhandledrejection` → `logger`                                                                                                                           |
+| Messages           | `describeError()`: what happened and what to do, no stack traces                                                                                                             |
+| Logging            | `src/shared/lib/logger.ts`: console output with time and level + ring buffer of the last 100 entries (`window.__fsmLog.entries()` in the console)                            |
 
 Every asynchronous operation has a loading state: skeleton tiles or rows for page loads, a spinner in buttons
 (`Sign in`, `Refresh`, `Turn monitoring off`, `Download export`), a suspense skeleton while a lazy page loads,
@@ -154,18 +154,18 @@ and _Connecting… / Reconnecting…_ for the live stream.
 
 ## 8. Technology choices
 
-| Need                   | Choice                                                                               | Why                                                                                                                                                                   | Alternatives                                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Framework              | **React 18 + TypeScript**                                                            | Component model fits a design kit + pages; largest ecosystem for tables, testing and tooling; TypeScript gives typed API models (no `any`)                            | Angular — more structure than seven screens need (modules, DI, RxJS everywhere); Vue — equally suitable, React chosen for familiarity and the testing ecosystem |
-| Bundler / dev server   | **Vite 8**                                                                           | Instant dev server, proxy to the API (no CORS setup), code splitting, CSS Modules out of the box                                                                      | Webpack / CRA — slower, CRA is deprecated                                                                                                                       |
-| Routing                | **React Router 7** (`react-router-dom`)                                              | Nested layout routes, route guard, `useSearchParams` for URL state, lazy routes                                                                                       | TanStack Router — newer, smaller community                                                                                                                      |
-| Global state           | **Jotai**                                                                            | See §4                                                                                                                                                                | Redux Toolkit — more boilerplate for six values; Zustand — similar, but Jotai's derived atoms fit the auth / live state better                                  |
-| UI kit                 | **Own design kit** (`src/shared/ui`) on CSS Modules + design tokens                  | Implements the UX specification exactly (colours with checked contrast, status badges, 40-px controls), light and dark themes from one token set, no heavy dependency | MUI / Ant Design — would need overriding to match the specification, larger bundle                                                                              |
-| Charts                 | Inline SVG `Sparkline`                                                               | One small chart does not justify a chart library                                                                                                                      | Recharts, Chart.js                                                                                                                                              |
-| Live data              | Server-Sent Events (`EventSource`)                                                   | One-way server → client stream, automatic reconnect, works through the Vite proxy                                                                                     | WebSocket — two-way not needed                                                                                                                                  |
-| Unit / component tests | **Vitest + Testing Library** (jsdom)                                                 | Same config as Vite, fast, tests behaviour the way a user sees it                                                                                                     | Jest — extra config for ESM/Vite                                                                                                                                |
-| E2E tests              | **Playwright**                                                                       | Desktop and mobile projects, API mocked with `page.route`, traces                                                                                                     | Cypress — no mobile emulation project in one run                                                                                                                |
-| Quality                | **ESLint** (typescript-eslint, react-hooks; `no-explicit-any: error`) + **Prettier** | Consistent style; CI fails on lint, format or type errors                                                                                                             | —                                                                                                                                                               |
+| Need                   | Choice                                                                               | Why                                                                                                                                                                   | Alternatives                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework              | **React 18 + TypeScript**                                                            | Component model fits a design kit + pages; largest ecosystem for tables, testing and tooling; TypeScript gives typed API models (no `any`)                            | Angular: more structure than seven screens need (modules, DI, RxJS everywhere); Vue: equally suitable, React chosen for familiarity and the testing ecosystem |
+| Bundler / dev server   | **Vite 8**                                                                           | Instant dev server, proxy to the API (no CORS setup), code splitting, CSS Modules out of the box                                                                      | Webpack / CRA: slower, CRA is deprecated                                                                                                                      |
+| Routing                | **React Router 7** (`react-router-dom`)                                              | Nested layout routes, route guard, `useSearchParams` for URL state, lazy routes                                                                                       | TanStack Router: newer, smaller community                                                                                                                     |
+| Global state           | **Jotai**                                                                            | See §4                                                                                                                                                                | Redux Toolkit: more boilerplate for six values; Zustand: similar, but Jotai's derived atoms fit the auth / live state better                                  |
+| UI kit                 | **Own design kit** (`src/shared/ui`) on CSS Modules + design tokens                  | Implements the UX specification exactly (colours with checked contrast, status badges, 40-px controls), light and dark themes from one token set, no heavy dependency | MUI / Ant Design: would need overriding to match the specification, larger bundle                                                                             |
+| Charts                 | Inline SVG `Sparkline`                                                               | One small chart does not justify a chart library                                                                                                                      | Recharts, Chart.js                                                                                                                                            |
+| Live data              | Server-Sent Events (`EventSource`)                                                   | One-way server → client stream, automatic reconnect, works through the Vite proxy                                                                                     | WebSocket: two-way not needed                                                                                                                                 |
+| Unit / component tests | **Vitest + Testing Library** (jsdom)                                                 | Same config as Vite, fast, tests behaviour the way a user sees it                                                                                                     | Jest: extra config for ESM/Vite                                                                                                                               |
+| E2E tests              | **Playwright**                                                                       | Desktop and mobile projects, API mocked with `page.route`, traces                                                                                                     | Cypress: no mobile emulation project in one run                                                                                                               |
+| Quality                | **ESLint** (typescript-eslint, react-hooks; `no-explicit-any: error`) + **Prettier** | Consistent style; CI fails on lint, format or type errors                                                                                                             | —                                                                                                                                                             |
 
 ## 9. Tests
 

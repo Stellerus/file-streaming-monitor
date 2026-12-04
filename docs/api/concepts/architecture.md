@@ -35,7 +35,7 @@ Files come from a mounted folder; sessions are stored in SQLite and exported for
 ![Components](diagrams/components.png)
 
 The server is split into four projects (layers); arrows show calls at run time. At compile time Application knows
-only interfaces, which Infrastructure implements — see [back-end architecture](../../backend.md#layers).
+only interfaces, which Infrastructure implements; see [back-end architecture](../../backend.md#layers).
 
 Cross-cutting parts:
 
@@ -77,13 +77,13 @@ snapshots are dropped. Because every event is a full snapshot, a client that rec
 ## 4. Request–response lifecycle (content request)
 
 1. **Routing** matches `GET /api/files/{name}/content`.
-2. **Name check** — `400 invalid_file_name` for `/`, `\`, `..`, a leading dot or an empty name.
-3. **Lookup** — `404 file_not_found` if the file is not in the storage folder.
-4. **Range check** — a single range starting at or after the end → `416 range_not_satisfiable` with
+2. **Name check:** `400 invalid_file_name` for `/`, `\`, `..`, a leading dot or an empty name.
+3. **Lookup:** `404 file_not_found` if the file is not in the storage folder.
+4. **Range check:** a single range starting at or after the end → `416 range_not_satisfiable` with
    `Content-Range: bytes */<length>`; a malformed range is ignored (whole file, `200`).
-5. **Session start** (if monitoring is on) — `X-Session-Id` header; the file stream is wrapped in
+5. **Session start** (if monitoring is on): `X-Session-Id` header; the file stream is wrapped in
    `CountingStream`.
-6. **Body** — ASP.NET Core range processing writes `200` or `206` with `Content-Range`, `ETag`,
+6. **Body:** ASP.NET Core range processing writes `200` or `206` with `Content-Range`, `ETag`,
    `Last-Modified`, `Accept-Ranges: bytes`.
-7. **Completion** — `Response.OnCompleted` closes the session: `completed`, `interrupted` (client stopped
+7. **Completion:** `Response.OnCompleted` closes the session: `completed`, `interrupted` (client stopped
    reading) or `failed` (5xx).

@@ -17,7 +17,7 @@ public static class TrustedProxies
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
 
             // Up to two proxies (Caddy → nginx → server). Entries are taken from the right only while they come from
-            // a known proxy, so the first untrusted address — the real client — is the one the rate limit sees.
+            // a known proxy, so the first untrusted address (the real client) is the one the rate limit sees.
             options.ForwardLimit = 2;
 
             var networks = (configuration["Proxy:KnownNetworks"] ?? "")

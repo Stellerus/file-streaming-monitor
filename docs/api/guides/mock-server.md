@@ -22,4 +22,4 @@ curl -H "Prefer: code=416" -H "Range: bytes=999999999-" http://localhost:8080/ap
 
 The admin web app can run against the mock as well (`cd admin && npm run mock-api` in one terminal,
 `npm run dev` in another). Prism checks the presence of the `Authorization` header, not its value, and does
-not stream the live event feed — use the real server for those two.
+not stream the live event feed; use the real server for those two.

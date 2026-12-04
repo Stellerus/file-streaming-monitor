@@ -2,9 +2,9 @@
 
 The system watches file transfers while they happen. Every byte the server sends and every start and end of a
 transfer is an event; the server aggregates the events as they arrive and pushes a snapshot to the administrator's
-dashboard once per second. Requirements from the BA: **K3 / NFR-06** — server event to screen, median ≤ 1 s, p95
-reported, refresh interval ≤ 1 s; **US-4.1** — the dashboard shows a started or ended session within 1 s;
-**NFR-04** — metrics collection costs at most 5 % of throughput; **NFR-05** — 20 simultaneous sessions.
+dashboard once per second. Requirements from the BA: **K3 / NFR-06**, server event to screen: median ≤ 1 s, p95
+reported, refresh interval ≤ 1 s; **US-4.1**: the dashboard shows a started or ended session within 1 s;
+**NFR-04**: metrics collection costs at most 5 % of throughput; **NFR-05**: 20 simultaneous sessions.
 
 ## Events
 
@@ -60,7 +60,7 @@ flowchart LR
 |---|---|---|
 | 1. Source | A client downloads a file; each written block is counted by a stream wrapper | [`FileEndpoints.cs`](../server/src/FileStreaming.Server/FileEndpoints.cs), [`CountingStream.cs`](../server/src/FileStreaming.Server/Http/CountingStream.cs) |
 | 2. Ingestion | `TransferTracker` adds the bytes to the session and to the global counter (two atomic adds per block, no lock, no database access); start and end update the counters, the active-session registry and the journal, and ask for an immediate snapshot (`ILiveUpdateTrigger`) | [`TransferTracker.cs`](../server/src/FileStreaming.Application/Sessions/TransferTracker.cs), [`TransferCounters.cs`](../server/src/FileStreaming.Application/Monitoring/TransferCounters.cs) |
-| 3. Processing | Once per second the sampler takes the difference of the counters → one `MetricsSample` (bytes, started, completed, interrupted, failed, speed of each active session); observers receive it — the sliding-window aggregator keeps the last 60 s | [`ThroughputSampler.cs`](../server/src/FileStreaming.Application/Monitoring/ThroughputSampler.cs), [`SlidingWindowAggregator.cs`](../server/src/FileStreaming.Application/Monitoring/SlidingWindowAggregator.cs) |
+| 3. Processing | Once per second the sampler takes the difference of the counters → one `MetricsSample` (bytes, started, completed, interrupted, failed, speed of each active session); observers receive it, and the sliding-window aggregator keeps the last 60 s | [`ThroughputSampler.cs`](../server/src/FileStreaming.Application/Monitoring/ThroughputSampler.cs), [`SlidingWindowAggregator.cs`](../server/src/FileStreaming.Application/Monitoring/SlidingWindowAggregator.cs) |
 | 4. Snapshot | Every second, and at once when a transfer starts or ends (at most one extra snapshot per 200 ms), the builder combines the active sessions as they are now with the speeds and windows of the latest sample; client ids become pseudonyms; the JSON is serialised **once** for all subscribers and numbered | [`LiveSnapshots.cs`](../server/src/FileStreaming.Application/Monitoring/LiveSnapshots.cs) |
 | 5. Delivery | `LiveFeed` puts the frame into a bounded queue of every subscriber; the SSE endpoint writes it and flushes | [`LiveFeed.cs`](../server/src/FileStreaming.Infrastructure/Live/LiveFeed.cs), [`AdminEndpoints.cs`](../server/src/FileStreaming.Server/AdminEndpoints.cs) |
 | 6. Proxy | nginx of the web app passes the stream through without buffering | [`default.conf.template`](../admin/nginx/default.conf.template) |
@@ -123,11 +123,11 @@ event: snapshot
 data: {"generatedAt":"2026-11-24T12:00:01+00:00","sampledAt":"2026-11-24T12:00:01+00:00","activeSessions":1,"totalBytesPerSecond":2097152.0,"transfers":[{"id":"6f1c…","fileName":"lecture-01.mp4","clientId":"c_4be1a09f3d27","transferId":"dl-42","status":"active",…,"bytesExpected":52428800,"bytesSent":15728640,"currentBytesPerSecond":2097152.0}],"windows":[{"seconds":5,…},{"seconds":60,…}]}
 ```
 
-* `retry: 2000` — the browser reconnects 2 s after a lost connection.
-* `id` — increasing number of the snapshot; a gap means the client was too slow and older snapshots were dropped.
-* `generatedAt` — when the snapshot was built; `sampledAt` — end of the sample the speeds and windows come from
+* `retry: 2000`: the browser reconnects 2 s after a lost connection.
+* `id`: increasing number of the snapshot; a gap means the client was too slow and older snapshots were dropped.
+* `generatedAt`: when the snapshot was built; `sampledAt`: end of the sample the speeds and windows come from
   (older than `generatedAt` in an extra snapshot after a session change).
-* `data` — one `MonitoringSnapshot` ([JSON Schema](api/schemas/MonitoringSnapshot.schema.json)) with the windows
+* `data`: one `MonitoringSnapshot` ([JSON Schema](api/schemas/MonitoringSnapshot.schema.json)) with the windows
   ([`MonitoringWindow`](api/schemas/MonitoringWindow.schema.json)). About 0.8 KB plus 0.4 KB per active transfer.
 
 Current state without the stream: `GET /api/admin/monitoring/snapshot` returns the latest snapshot as plain JSON
@@ -143,7 +143,7 @@ the current snapshot immediately.
 | Session speed | Bytes of the session since the previous sample ÷ interval | `TransferSession.SampleSpeed` |
 | Window average speed | Bytes in the window ÷ measured time in the window | `SlidingWindowAggregator.Aggregate` |
 | Window peak speed | Highest one-second total speed in the window | same |
-| p95 session speed | 95th percentile (nearest rank) of all one-second speeds of single sessions in the window — shows whether individual clients get good speed even when the total looks fine | `SlidingWindowAggregator.Percentile` |
+| p95 session speed | 95th percentile (nearest rank) of all one-second speeds of single sessions in the window; shows whether individual clients get good speed even when the total looks fine | `SlidingWindowAggregator.Percentile` |
 | Peak concurrency | Highest number of simultaneous sessions in the window | same |
 | Error rate | Failed ÷ ended sessions in the window (interrupted transfers are not errors: the user paused or left) | `StatisticsRules.ErrorRate` |
 
@@ -159,7 +159,7 @@ sessions refused before any data are counted as failed but never appear as trans
 | Push channel | **Server-Sent Events** | WebSocket: two-way, needs its own protocol and reconnection logic; the dashboard only receives. SSE is plain HTTP (works through nginx and Caddy, same port, same token check, same rate limit), and `EventSource` reconnects by itself. Long polling: a request per update, higher latency |
 | Message broker | **None (in-process)** | Kafka, RabbitMQ, Redis Streams solve delivery between processes. Here producer and consumer are one process and the events need no durability (the journal keeps the sessions); a broker would add a network hop, a container and a failure point without benefit for one server instance. See scaling |
 | Live state storage | **In memory** (counters, 60 samples, active sessions) | A time-series database (InfluxDB, Prometheus) pays off for long retention and many series; the live view needs one minute. The BA keeps Prometheus as an optional extension (section 2.4) |
-| History | **SQLite journal** of sessions | Needed for statistics, export and restart (NFR-08) — see [backend.md](backend.md#database) |
+| History | **SQLite journal** of sessions | Needed for statistics, export and restart (NFR-08), see [backend.md](backend.md#database) |
 | Fan-out | **`System.Threading.Channels`, bounded, DropOldest** | A slow client must never block the timer or other clients; every snapshot is complete, so dropping old ones loses nothing |
 | Serialisation | **Once per frame** | Each subscriber copies the ready JSON and writes a short `id`/`event` header; cost does not grow with the snapshot size × clients |
 
@@ -180,12 +180,12 @@ sessions refused before any data are counted as failed but never appear as trans
 ## Security and integrity
 
 * **Access.** The stream is an administrator endpoint: token required (`Authorization: Bearer`, or `access_token`
-  for `EventSource` — accepted on the stream only; compared by SHA-256 hash), rate limit 300 requests/min per client
+  for `EventSource`, accepted on the stream only; compared by SHA-256 hash), rate limit 300 requests/min per client
   IP (taken from `X-Forwarded-For` only as set by the project's own proxies, so it cannot be faked), `401` with
   Problem Details.
   The web app signs out when the token stops working ([`useLiveMonitoring.ts`](../admin/src/features/live/useLiveMonitoring.ts)).
 * **Token in the URL.** `EventSource` cannot send headers; nginx and Caddy do not write the stream URL into access
-  logs, and the public instance uses HTTPS only — its plain HTTP ports are bound to the host
+  logs, and the public instance uses HTTPS only: its plain HTTP ports are bound to the host
   ([deploy/README.md](../deploy/README.md)).
 * **Personal data.** Client ids are personal data when linked to a device (BA 2.8). They are pseudonymised with
   HMAC-SHA-256 and a server key (`CLIENT_ID_KEY`): `c_` + 12 hex characters, in the stream, in the REST API, in
@@ -201,7 +201,7 @@ sessions refused before any data are counted as failed but never appear as trans
 
 | Failure | Behaviour |
 |---|---|
-| Network drop between browser and server | `EventSource` reconnects after 2 s (`retry`); the header shows **Reconnecting…**, a banner says since when the live data is missing, the tiles fall back to the statistics and the live cards show "Waiting for the live stream…" — old numbers are never shown as if they were current; the first event after reconnecting is a complete snapshot, nothing has to be replayed |
+| Network drop between browser and server | `EventSource` reconnects after 2 s (`retry`); the header shows **Reconnecting…**, a banner says since when the live data is missing, the tiles fall back to the statistics and the live cards show "Waiting for the live stream…", so old numbers are never shown as if they were current; the first event after reconnecting is a complete snapshot, nothing has to be replayed |
 | Silent connection (half-open TCP, stalled proxy: no error, no data) | The server sends a snapshot every second, so after 5 s without one the app treats the stream as lost and reconnects the same way ([`useLiveMonitoring.ts`](../admin/src/features/live/useLiveMonitoring.ts)) |
 | Server restarting behind nginx (the reconnection gets `502`) | Browsers close an `EventSource` for good after an HTTP error, so the app opens a new stream itself after 1 s, 2 s, 4 s … at most 15 s, with random spread so that many dashboards do not reconnect at once ([`reconnect.ts`](../admin/src/features/live/reconnect.ts), e2e test *the dashboard opens a new live stream by itself…*) |
 | Token changed or expired | On a stream error the app checks the token once per 10 s; on `401` it closes the stream and returns to sign-in with a message |
@@ -289,7 +289,7 @@ python tools/sse_latency.py --url http://localhost:3000 --token <ADMIN_TOKEN> --
 | Session end at once | Stop curl (Ctrl+C): the transfer disappears at once, "Last 5 s" shows it as interrupted within a second |
 | Current state without the stream | `curl -H "Authorization: Bearer <token>" http://localhost:8080/api/admin/monitoring/snapshot` |
 | Errors in windows | `curl http://localhost:8080/api/files/missing.bin/content` several times: "Error rate, last minute" rises, the windows table counts the failures |
-| Raw stream format | `curl -N -H "Authorization: Bearer <token>" http://localhost:8080/api/admin/monitoring/stream` — `retry`, `id`, `event`, `data` lines, one snapshot per second |
+| Raw stream format | `curl -N -H "Authorization: Bearer <token>" http://localhost:8080/api/admin/monitoring/stream` shows `retry`, `id`, `event` and `data` lines, one snapshot per second |
 | Pseudonymised client ids | The stream and the sessions page show `c_…` instead of `test`; `curl … /api/admin/export/sessions` contains no `test` |
 | Reconnection, no stale data | `docker compose restart server`: the header shows Reconnecting… with a banner and no live values, then Live again; the dashboard continues without reload |
 | Processing isolated and tested | [`Application/Monitoring`](../server/src/FileStreaming.Application/Monitoring); `dotnet test server/tests/FileStreaming.UnitTests` (sampler, windows, percentile, pipeline, extra snapshots and their limit, masking) |

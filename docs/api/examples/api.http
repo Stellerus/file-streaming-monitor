@@ -1,4 +1,4 @@
-### File Streaming Monitor API — runnable requests (VS Code REST Client / JetBrains HTTP client)
+### File Streaming Monitor API: runnable requests (VS Code REST Client / JetBrains HTTP client)
 @base = http://localhost:8080
 @token = paste-your-admin-token-here
 @file = lecture-01.mp4

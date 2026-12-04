@@ -101,14 +101,14 @@
   </head>
   <body>
     <div class="wrap">
-      <h1>Admin SPA — architecture (React, component-based, feature-sliced folders)</h1>
+      <h1>Admin SPA: architecture (React, component-based, feature-sliced folders)</h1>
       <div class="layer" style="--c: #1e40af; --bg: #eff6ff">
         <h2>① App shell <span>src/app, src/layouts</span></h2>
         <div class="row">
           <div class="box"><b>App</b>ErrorBoundary → Jotai Provider → BrowserRouter → routes; ToastHost</div>
           <div class="box">
             <b>Routes</b>/login · /dashboard · /sessions · /sessions/:id · /statistics · /files · /settings ·
-            * — pages lazy-loaded
+            (pages lazy-loaded)
           </div>
           <div class="box"><b>RequireAuth</b>route guard → /login (remembers target)</div>
           <div class="box">
@@ -190,7 +190,7 @@
       <div class="arrow">
         <div class="down">HTTP /api/* (Vite proxy in development) · SSE /api/admin/monitoring/stream</div>
       </div>
-      <div class="server"><b>File Streaming server</b> — REST API, docs/api/reference/openapi.yaml</div>
+      <div class="server"><b>File Streaming server</b>: REST API, docs/api/reference/openapi.yaml</div>
     </div>
   </body>
 </html>

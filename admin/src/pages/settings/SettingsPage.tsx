@@ -101,7 +101,7 @@ export function SettingsPage() {
                   checked={format === 'csv'}
                   onChange={() => setFormat('csv')}
                 />
-                CSV — for Excel or pandas
+                CSV, for Excel or pandas
               </label>
               <label className={styles.radio}>
                 <input
@@ -111,7 +111,7 @@ export function SettingsPage() {
                   checked={format === 'json'}
                   onChange={() => setFormat('json')}
                 />
-                JSON — array of Session objects
+                JSON, an array of Session objects
               </label>
             </fieldset>
             <Button type="submit" loading={exporting}>

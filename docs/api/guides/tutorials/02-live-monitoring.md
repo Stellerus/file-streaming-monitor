@@ -37,7 +37,7 @@ data: {"generatedAt":"…","activeSessions":1,"totalBytesPerSecond":2097152.0,"t
 
 Each `data` line is a `MonitoringSnapshot` (schema: [reference](../../reference/openapi.yaml), [JSON Schema](../../schemas/MonitoringSnapshot.schema.json)).
 `windows` holds the aggregates of the last 5 s and the last 60 s (average and peak speed, sessions started and
-ended, error rate — [`MonitoringWindow`](../../schemas/MonitoringWindow.schema.json)); `id` grows by one per
+ended, error rate; see [`MonitoringWindow`](../../schemas/MonitoringWindow.schema.json)); `id` grows by one per
 snapshot, so a gap shows that your client skipped snapshots. Client ids appear only as pseudonyms (`c_…`).
 
 ## Step 2. Show it on a web page

@@ -17,8 +17,8 @@ h1{font-size:22px;margin:0 0 18px}
 .server{margin-top:0;border:2px solid #111827;border-radius:12px;padding:12px;text-align:center;background:#F3F4F6;font-size:14px}
 .side{font-size:12.5px;color:#374151;margin-top:8px}
 </style></head><body><div class="wrap">
-<h1>Android client — architecture (MVVM, unidirectional data flow)</h1>
-<div class="layer" style="--c:#1E40AF;--bg:#EFF6FF"><h2>① UI layer — Jetpack Compose <span>ui/*</span></h2>
+<h1>Android client: architecture (MVVM, unidirectional data flow)</h1>
+<div class="layer" style="--c:#1E40AF;--bg:#EFF6FF"><h2>① UI layer: Jetpack Compose <span>ui/*</span></h2>
 <div class="row">
 <div class="box"><b>Screens</b>ConnectScreen (A0, M0)<br>CatalogScreen (A1)<br>FileScreen (A2–A4, M1)<br>PlayerScreen (A5)</div>
 <div class="box"><b>Reusable components</b>FileRow · TransferPanel<br>ConfirmDialog · AppTopBar<br>LoadingView · ErrorView · EmptyView</div>
@@ -26,7 +26,7 @@ h1{font-size:22px;margin:0 0 18px}
 <div class="box"><b>Global error handling</b>AppRoot shows every ErrorBus event as a snackbar</div>
 </div></div>
 <div class="arrow"><div class="down">user events (onConnect, onPause…)</div><div class="up">UI state (StateFlow, collectAsStateWithLifecycle)</div></div>
-<div class="layer" style="--c:#7C3AED;--bg:#F5F3FF"><h2>② Presentation — ViewModels <span>ui/*/…ViewModel.kt</span></h2>
+<div class="layer" style="--c:#7C3AED;--bg:#F5F3FF"><h2>② Presentation: ViewModels <span>ui/*/…ViewModel.kt</span></h2>
 <div class="row">
 <div class="box"><b>ConnectViewModel</b>form state, validation, connection check, save settings</div>
 <div class="box"><b>CatalogViewModel</b>loading / error / list, refresh, filter</div>
@@ -34,16 +34,16 @@ h1{font-size:22px;margin:0 0 18px}
 </div></div>
 <div class="arrow"><div class="down">suspend calls, StateFlow of TransferState</div></div>
 <div class="cols">
-<div class="layer" style="--c:#B45309;--bg:#FFFBEB"><h2>③ Data — services <span>data/*</span></h2>
+<div class="layer" style="--c:#B45309;--bg:#FFFBEB"><h2>③ Data: services <span>data/*</span></h2>
 <div class="row"><div class="box"><b>FileRepository</b>catalog, details, server check</div><div class="box"><b>TransferManager</b>app-scope downloads, auto-retry 1-2-4-8-16 s, pause, cancel</div></div>
 <div class="row" style="margin-top:10px"><div class="box"><b>DownloadEngine</b>Range + If-Range resume, 206 / 200 / 416</div><div class="box"><b>FileStreamingApi</b>OkHttp, kotlinx.serialization, Problem Details</div><div class="box"><b>SettingsStore</b>DataStore: address, consent</div></div>
 </div>
-<div class="layer" style="--c:#15803D;--bg:#F0FDF4;flex:0.75"><h2>④ Domain — pure Kotlin <span>domain/*</span></h2>
+<div class="layer" style="--c:#15803D;--bg:#F0FDF4;flex:0.75"><h2>④ Domain: pure Kotlin <span>domain/*</span></h2>
 <div class="row"><div class="box"><b>ServerAddressValidator</b>form rules</div><div class="box"><b>SpeedEstimator</b>speed, ETA</div></div>
 <div class="row" style="margin-top:10px"><div class="box"><b>ErrorMapper → AppError</b>one message per failure</div><div class="box"><b>TransferState · Format</b></div></div>
 <div class="side">Used by ② and ③; no Android dependencies → JVM unit tests</div>
 </div></div>
 <div class="arrow"><div class="down">HTTP: GET /health, /api/files, /api/files/{name}, /content with Range · PlayerScreen → Media3 ExoPlayer (Range)</div></div>
-<div class="server"><b>File Streaming server</b> — REST API described in <code>docs/api/openapi.yaml</code></div>
+<div class="server"><b>File Streaming server</b>: REST API described in <code>docs/api/openapi.yaml</code></div>
 <div class="side" style="margin-top:12px">Dependencies are created once in <b>AppContainer</b> (manual DI) and passed to ViewModels through <code>viewModel { … }</code> factories; tests replace them with fakes.</div>
 </div></body></html>

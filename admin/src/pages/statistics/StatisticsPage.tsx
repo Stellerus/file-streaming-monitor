@@ -19,9 +19,9 @@ import styles from './StatisticsPage.module.css';
 /** What each error code means for the administrator (error taxonomy of the API documentation). */
 const ERROR_HINTS: Record<string, string> = {
   file_not_found: 'Clients asked for files that are not in the catalog (removed or renamed files).',
-  invalid_file_name: 'Requests with path separators or hidden names — possible probing of the server.',
-  range_not_satisfiable: 'Resumes beyond the end of a file — usually a client with an outdated partial file.',
-  server_error: 'Unexpected server failures — check the server log.',
+  invalid_file_name: 'Requests with path separators or hidden names: possible probing of the server.',
+  range_not_satisfiable: 'Resumes beyond the end of a file, usually a client with an outdated partial file.',
+  server_error: 'Unexpected server failures; check the server log.',
 };
 
 interface Period {

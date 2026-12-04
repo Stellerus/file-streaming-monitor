@@ -12,7 +12,7 @@ US-4.5, are out of scope).
 
 ## The administrator token
 
-* **Where it comes from.** The server reads `Admin:Token` from its configuration — in Docker Compose the
+* **Where it comes from.** The server reads `Admin:Token` from its configuration: in Docker Compose the
   variable `ADMIN_TOKEN` in `.env`, otherwise the environment variable `Admin__Token`.
 * **If it is not set**, the server generates a random 128-bit token at start-up and writes it to the log
   (`Temporary administrator token for this run: …`). It changes on every restart.
@@ -22,7 +22,7 @@ US-4.5, are out of scope).
 
 ### Sending the token
 
-Preferred — the `Authorization` header:
+Preferred: the `Authorization` header.
 
 ```http
 GET /api/admin/stats HTTP/1.1
@@ -30,7 +30,7 @@ Host: localhost:8080
 Authorization: Bearer my-long-random-token
 ```
 
-Only for clients that cannot set headers (browser `EventSource` for the live stream) — the query parameter:
+Only for clients that cannot set headers (browser `EventSource` for the live stream), the query parameter:
 
 ```text
 GET /api/admin/monitoring/stream?access_token=my-long-random-token
@@ -49,7 +49,7 @@ GET /api/admin/monitoring/stream?access_token=my-long-random-token
 
 ## Recommendations for operators
 
-1. **Use a long random token** — at least 32 characters, e.g. `openssl rand -hex 16`.
+1. **Use a long random token:** at least 32 characters, e.g. `openssl rand -hex 16`.
 2. **Use HTTPS outside the test network.** The server itself speaks plain HTTP (local experiments, BA AC-5).
    For any other deployment put a reverse proxy with TLS 1.2+ in front of it (NFR-09); otherwise the token
    travels in clear text.
@@ -66,5 +66,5 @@ GET /api/admin/monitoring/stream?access_token=my-long-random-token
 | Reading files outside the storage folder | Bare file names only; the resolved path must be inside the folder (tests `Path_traversal_and_hidden_files_are_rejected`) |
 | Reading hidden files (`.env`, `.gitkeep`) | Names starting with a dot are rejected and not listed |
 | Guessing the token | Constant-time comparison + rate limit of 300 admin requests per minute per IP |
-| Malformed `Range` headers | Ignored (whole file) — never an exception |
+| Malformed `Range` headers | Ignored (whole file), never an exception |
 | Leaking internals in errors | Problem Details with a short `detail`; no stack traces |

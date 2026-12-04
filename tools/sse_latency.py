@@ -244,7 +244,7 @@ def main() -> int:
     }
 
     latency = summary["latencyMs"]
-    print(f"### Live stream latency{(' — ' + args.label) if args.label else ''}\n")
+    print(f"### Live stream latency{(': ' + args.label) if args.label else ''}\n")
     print("| Clients connected | Snapshots received | Per client per second | Skipped | p50, ms | p95, ms | p99, ms | max, ms |")
     print("|---|---|---|---|---|---|---|---|")
     print(f"| {connected} of {args.clients} | {len(latencies)} | {summary['snapshotsPerClientPerSecond']} | "

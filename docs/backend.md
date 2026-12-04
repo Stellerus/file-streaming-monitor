@@ -25,18 +25,18 @@ FileStreaming.Server ─────────▶ FileStreaming.Application �
 
 How SOLID shows up in the code:
 
-* **Single responsibility** — one use case per class; `TransferSession` owns the rules of a session, `TransferTracker`
+* **Single responsibility:** one use case per class; `TransferSession` owns the rules of a session, `TransferTracker`
   only coordinates journal, registry and counters; the HTTP layer only translates.
-* **Open/closed** — export formats are `ISessionExportFormatter` implementations: a new format is a new class
+* **Open/closed:** export formats are `ISessionExportFormatter` implementations: a new format is a new class
   registered in DI, `ExportService` does not change. Processing of per-second metrics is extended through
   `IMetricsSampleObserver` in the same way.
-* **Liskov substitution** — `SqliteSessionJournal` and `InMemorySessionJournal` are interchangeable behind
+* **Liskov substitution:** `SqliteSessionJournal` and `InMemorySessionJournal` are interchangeable behind
   `ISessionJournal` (`Persistence:Provider`); unit tests run the same use cases on the in-memory adapters.
-* **Interface segregation** — the running sessions (`IActiveSessionRegistry`, in memory, hot path) and the history
+* **Interface segregation:** the running sessions (`IActiveSessionRegistry`, in memory, hot path) and the history
   (`ISessionJournal`, database) are separate ports: counting the bytes of every block never touches the database,
   which is written once when a session starts and once when it ends. The real-time module asks for an early
   snapshot through the one-method port `ILiveUpdateTrigger`.
-* **Dependency inversion** — Application declares the ports and Infrastructure implements them; time comes from
+* **Dependency inversion:** Application declares the ports and Infrastructure implements them; time comes from
   `TimeProvider`, so tests control the clock.
 
 ## Database
@@ -45,7 +45,7 @@ How SOLID shows up in the code:
 |---|---|
 | Engine | SQLite (one file, `data/db/sessions.db`; in containers the volume `server-db`) |
 | Access | Entity Framework Core 9 (`Microsoft.EntityFrameworkCore.Sqlite`), `IDbContextFactory` |
-| Schema | table `sessions` — [`SessionDbContext.cs`](../server/src/FileStreaming.Infrastructure/Persistence/SessionDbContext.cs); indexes by start time, by status + start time, by transfer id |
+| Schema | table `sessions` in [`SessionDbContext.cs`](../server/src/FileStreaming.Infrastructure/Persistence/SessionDbContext.cs); indexes by start time, by status + start time, by transfer id |
 | Migrations | [`Persistence/Migrations`](../server/src/FileStreaming.Infrastructure/Persistence/Migrations), applied automatically at start-up |
 | Why | The BA requires that session records survive a restart (NFR-08) and are exported for experiments (US-4.x); one file needs no separate database server and keeps the "one command" installation (NFR-15) |
 
@@ -85,7 +85,7 @@ All errors leave the server as `application/problem+json` (RFC 9457) with a mach
 | [`FileStreaming.Server.Tests`](../server/tests/FileStreaming.Server.Tests) | Integration (`WebApplicationFactory`, real SQLite) | Range delivery, security, pagination, rate limit, contract with OpenAPI |
 
 Coverage is measured on the business logic (Domain + Application) with coverlet; CI fails below 70 %. CI run of
-4 Dec 2026: **97.7 % of lines (305 of 312), 95.1 % of branches** — Domain 100 %, Application 97.2 %
+4 Dec 2026: **97.7 % of lines (305 of 312), 95.1 % of branches** (Domain 100 %, Application 97.2 %)
 ([`coverage.runsettings`](../server/coverage.runsettings), [`tools/check_coverage.py`](../tools/check_coverage.py)).
 
 ```bash

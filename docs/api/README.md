@@ -1,4 +1,4 @@
-# File Streaming Monitor API — documentation
+# File Streaming Monitor API documentation
 
 REST API of the File Streaming Monitor server: file catalog, file delivery with HTTP byte ranges (pause,
 resume, video seeking), per-transfer session metrics, live monitoring and export of experiment data.
@@ -8,9 +8,9 @@ resume, video seeking), per-transfer session metrics, live monitoring and export
 
 | Section | Document | For whom |
 |---|---|---|
-| **Start here** | [Getting Started](guides/getting-started.md) — run the server, first requests, token | everyone |
+| **Start here** | [Getting Started](guides/getting-started.md): run the server, first requests, token | everyone |
 | **Reference** | [Online reference (Redoc, GitHub Pages)](https://stellerus.github.io/file-streaming-monitor/api/reference/) · [OpenAPI 3.0.3 specification](reference/openapi.yaml) · with the server running: [Swagger UI](http://localhost:8080/swagger) · [Redoc](http://localhost:8080/docs) | client developers |
-| **Concepts** | [Architecture overview](concepts/architecture.md) — system context, modules, request flows, lifecycle | everyone |
+| **Concepts** | [Architecture overview](concepts/architecture.md): system context, modules, request flows, lifecycle | everyone |
 | **Guides** | [Authentication and security](guides/authentication.md) | everyone |
 | | [Errors: format, taxonomy, recovery](guides/errors.md) | client developers |
 | | [Pagination, rate limits, idempotency](guides/pagination-and-limits.md) | client developers |

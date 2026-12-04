@@ -33,7 +33,7 @@ the repository.
 
 | Requirement | Where |
 |---|---|
-| **Modern framework** | Jetpack Compose + Material 3 — all screens in [`app/src/main/java/edu/ehu/fsm/ui`](app/src/main/java/edu/ehu/fsm/ui) |
+| **Modern framework** | Jetpack Compose + Material 3, all screens in [`app/src/main/java/edu/ehu/fsm/ui`](app/src/main/java/edu/ehu/fsm/ui) |
 | **Architecture diagram** | [docs/architecture.md §1](docs/architecture.md#1-architecture), [diagrams/architecture.png](docs/diagrams/architecture.png) |
 | **User flows** | [docs/architecture.md §2](docs/architecture.md#2-user-flows) (download with network drop, pause, cancel; video streaming) |
 | **Tech stack justification** | [docs/architecture.md §3](docs/architecture.md#3-technology-choices) |
@@ -42,7 +42,7 @@ the repository.
 | **Services for API calls** | `data/api/FileStreamingApi.kt`, `data/FileRepository.kt` |
 | **Business logic, MVVM** | ViewModels `ui/*/…ViewModel.kt`; `data/download/TransferManager.kt`, `DownloadEngine.kt`; `domain/` |
 | **Forms with validation** | Connect form: `ui/connect/ConnectScreen.kt` + `domain/ServerAddressValidator.kt` (empty, scheme, host, IPv4, port 1–65535, no path; message under the field, shown after the first submit and updated while typing; server check before saving); consent checkbox (M0) |
-| **Global error handling** | `domain/AppError.kt` (`ErrorMapper` — one mapping for every failure), `ui/error/ErrorBus.kt` + snackbar in `MainActivity.kt` (`AppRoot`), `CoroutineExceptionHandler` in `AppContainer.kt` |
+| **Global error handling** | `domain/AppError.kt` (`ErrorMapper`: one mapping for every failure), `ui/error/ErrorBus.kt` + snackbar in `MainActivity.kt` (`AppRoot`), `CoroutineExceptionHandler` in `AppContainer.kt` |
 | **Loading states** | `LoadingView`, refresh bar in `CatalogScreen`, spinner in the connect button, buffering in `PlayerScreen`, progress in `TransferPanel` |
 | **Unit tests (≥ 3 key components)** | [`app/src/test`](app/src/test/java/edu/ehu/fsm): `DownloadEngineTest` (resume with Range/If-Range, 200/206/416, Problem Details), `ServerAddressValidatorTest`, `SpeedEstimatorTest`, `ErrorMapperTest`, `CatalogViewModelTest`, `ConnectViewModelTest`, `FormatTest` |
 | **UI tests (1–2)** | [`app/src/androidTest`](app/src/androidTest/java/edu/ehu/fsm): `ConnectScreenTest` (form validation and connect), `CatalogScreenTest` (error → retry → list → filter → open) |
