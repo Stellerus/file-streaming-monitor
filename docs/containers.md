@@ -218,26 +218,33 @@ cold start = `docker run` until the first successful health response; memory whe
 parallel downloads of a 50 MB file.
 
 <!-- MEASUREMENTS:START -->
-CI run of 4 Dec 2026, GitHub-hosted runner (Linux x86_64, Docker 29.4.2), no build cache. "Before" are
-`server/Dockerfile.baseline` and `admin/Dockerfile.baseline` (single stage, full base image), "after" the images of
-`docker-compose.yml`. Size as reported by `docker image inspect` (`.Size`).
+CI run of 15 Dec 2026 with the pinned base images (.NET 9.0.23, nginx 1.30.6, Node.js 26.15.0), GitHub-hosted runner
+(Linux x86_64, Docker 29.4.2), no build cache. "Before" are `server/Dockerfile.baseline` and
+`admin/Dockerfile.baseline` (single stage, full base image), "after" the images of `docker-compose.yml`. Size as
+reported by `docker image inspect` (`.Size`).
 
 | Metric | Server, before | Server, after | Change | Admin, before | Admin, after | Change |
 |---|---|---|---|---|---|---|
-| Build without cache, s | 21.5 | 10.4 | −52 % | 21.6 | 8.3 | −62 % |
-| Rebuild after a one-line code change, s | 9.7 | 6.3 | −36 % | — | — | — |
-| Image size, MiB | 106.9 | 53.3 | −50 % | 499.5 | 20.3 | −96 % |
-| Cold start to the first healthy response, s | 1.0 | 0.9 | — | 0.4 | 0.2 | — |
-| Memory when idle, MiB | 47.6 | 47.7 | — | 96.6 | 4.4 | −95 % |
-| Peak memory, 20 parallel downloads of 50 MB (all 20 succeeded), MiB | 83.0 | 83.7 | — | — | — | — |
+| Build without cache, s | 25.3 | 12.9 | −49 % | 34.6 | 12.8 | −63 % |
+| Rebuild after a one-line code change, s | 14.6 | 7.5 | −49 % | — | — | — |
+| Image size, MiB | 106.9 | 53.3 | −50 % | 504.9 | 24.7 | −95 % |
+| Cold start to the first healthy response, s | 1.6 | 1.3 | — | 0.5 | 1.7 | — |
+| Memory when idle, MiB | 47.5 | 47.5 | — | 97.0 | 7.1 | −93 % |
+| Peak memory, 20 parallel downloads of 50 MB (all 20 succeeded), MiB | 80.5 | 83.1 | — | — | — | — |
 
 * **Size and build time** come from the multi-stage builds, the chiseled .NET runtime (no shell, no package
   manager, no ICU) and nginx instead of Node.js for the web app, and from the dependency layers: after a code change
-  the NuGet restore is taken from the cache, so only the compilation runs again.
+  the NuGet restore is taken from the cache, so only the compilation runs again. Absolute build times vary between
+  runs on shared CI runners by a few seconds; the ratio stays about one half.
 * **Cold start** of the server is dominated by the .NET start-up and the database migration, not by the image, so
-  it barely changes. The web app starts in 0.2 s: nginx serves ready files, the baseline starts a Node.js process.
+  it barely changes. The web app container needs 1.7 s because the entrypoint of the nginx image runs its
+  configuration scripts (rendering the template with `envsubst`, IPv6 and worker settings) before nginx starts;
+  the baseline's Vite preview server answers after 0.5 s. Both are far below the health check's start period, and
+  the web app starts only after the server is healthy anyway.
 * **Memory** of the server does not depend on the image and does not grow with the file size (files are streamed
-  in 64 KB blocks): 20 parallel 50 MB downloads add about 36 MiB. The web app needs 4 MiB instead of 97 MiB.
+  in 64 KB blocks): 20 parallel 50 MB downloads add about 35 MiB. The web app needs 7 MiB instead of 97 MiB.
+* An earlier run of 4 Dec 2026 with nginx 1.27 (before the base images were pinned) gave the same picture: server
+  image 53.3 MiB (−50 %), web app image 20.3 MiB (−96 %).
 <!-- MEASUREMENTS:END -->
 
 ## Docker Desktop and transfer metrics

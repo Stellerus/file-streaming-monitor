@@ -239,39 +239,46 @@ It runs in GitHub Actions (job `containers`, through the web app's nginx and dir
 event-to-client median exceeds 1 s. Results: job summary and artifact `container-measurements`.
 
 <!-- REALTIME-MEASUREMENTS:START -->
-Two CI runs of 4 Dec 2026, #5 and #6 (GitHub-hosted runner, containers of `docker-compose.yml`, a 5 MB/s download
-running):
+Three CI runs: two of 4 Dec 2026 (#5, #6) and one of 15 Dec 2026 with the pinned base images (GitHub-hosted runner,
+containers of `docker-compose.yml`, a 5 MB/s download running):
 
 | Delivery latency, 100 clients for 20 s | Run | Snapshots received | Per client per second | Skipped | p50, ms | p95, ms | p99, ms | max, ms |
 |---|---|---|---|---|---|---|---|---|
-| Directly from the server (`:8080`) | #5 | 2 000 | 1.0 | 0 | 4.8 | 8.1 | 14.5 | 15.5 |
-| | #6 | 2 000 | 1.0 | 0 | 4.6 | 6.9 | 7.5 | 8.0 |
-| Through the web app's nginx (`:3000`, the browser's path; probes running) | #5 | 3 600 | 1.8 | 0 | 4.8 | 8.4 | 10.5 | 12.8 |
-| | #6 | 3 000 | 1.5 | 0 | 4.6 | 7.7 | 10.0 | 11.0 |
+| Directly from the server (`:8080`) | 4 Dec, #5 | 2 000 | 1.0 | 0 | 4.8 | 8.1 | 14.5 | 15.5 |
+| | 4 Dec, #6 | 2 000 | 1.0 | 0 | 4.6 | 6.9 | 7.5 | 8.0 |
+| | 15 Dec | 2 000 | 1.0 | 0 | 5.0 | 8.0 | 12.6 | 13.5 |
+| Through the web app's nginx (`:3000`, the browser's path; probes running) | 4 Dec, #5 | 3 600 | 1.8 | 0 | 4.8 | 8.4 | 10.5 | 12.8 |
+| | 4 Dec, #6 | 3 000 | 1.5 | 0 | 4.6 | 7.7 | 10.0 | 11.0 |
+| | 15 Dec | 3 600 | 1.8 | 0 | 5.1 | 9.6 | 11.7 | 13.0 |
 
 | Event to client, real downloads (10 probes per run) | Run | p50, ms | p95 = max, ms |
 |---|---|---|---|
-| Session started → visible in the stream | #5 | 10.6 | 858 |
-| | #6 | 9.3 | 902 |
-| Download stopped → gone from the stream | #5 | 8.5 | 986 |
-| | #6 | 828 | 958 |
+| Session started → visible in the stream | 4 Dec, #5 | 10.6 | 858 |
+| | 4 Dec, #6 | 9.3 | 902 |
+| | 15 Dec | 15.1 | 1 134 |
+| Download stopped → gone from the stream | 4 Dec, #5 | 8.5 | 986 |
+| | 4 Dec, #6 | 828 | 958 |
+| | 15 Dec | 9.1 | 846 |
 
 * Every client received every snapshot, none was skipped: 100 subscribers do not slow the stream down. Through nginx
   each client received more than one snapshot per second because the probes started and stopped transfers: every
   change was pushed at once in an extra snapshot.
-* Delivery takes about 5 ms (p99 at most 15 ms).
-* **A started transfer** reaches the clients in about 10 ms (median of both runs). The slowest probes (0.86 s,
-  0.90 s) fell into the 200 ms gap after another extra snapshot and were carried by the next regular snapshot.
-* **A stopped transfer** reached the clients in 8.5 ms (median) in one run and in 0.83 s in the other. The spread
+* Delivery takes about 5 ms (p99 at most 15 ms) in all three runs.
+* **A started transfer** reaches the clients in 9–15 ms (median of each run). The slowest probe of each run took
+  0.86 s, 0.90 s and 1.13 s: its change fell into the 200 ms gap after another extra snapshot, so it was carried by
+  the next regular snapshot, up to one second later; in the slowest case the start of the session itself (opening
+  the file, writing the journal row) added the rest.
+* **A stopped transfer** reached the clients in about 9 ms (median) in two runs and in 0.83 s in one. The spread
   comes from how the server *learns* that a client has gone, not from the stream: to keep the transfer active the
   probe does not read the body, so the server is blocked writing into a full network buffer and notices the closed
-  connection only when nginx and TCP report it, which took from milliseconds to about a second in these runs. A real client that
-  reads the data (the Android app, a browser, curl) is noticed at the next write. Once the server knows, the change
-  is pushed at once.
-* **K3 / NFR-06 are met in both runs**: median ≤ 1 s for every event type, p95 reported (at most 0.99 s), measured
-  without the browser's render frame (≈ 16 ms).
+  connection only when nginx and TCP report it, which took from milliseconds to about a second in these runs. A real
+  client that reads the data (the Android app, a browser, curl) is noticed at the next write. Once the server knows,
+  the change is pushed at once.
+* **K3 / NFR-06 are met in all three runs**: the median is at most 15 ms for a started transfer and below 1 s for
+  every event type; p95 is reported (0.85–1.13 s, the slowest of ten probes). Measured without the browser's render
+  frame (≈ 16 ms).
 * The first event of each connection is the snapshot that is current at connect time and can be up to one second
-  old by design; the script reports it separately (p50 73–158 ms) and does not count it above.
+  old by design; the script reports it separately (p50 72–158 ms) and does not count it above.
 <!-- REALTIME-MEASUREMENTS:END -->
 
 Run locally (Docker running, token from `.env`, a large file in `data/files`):
