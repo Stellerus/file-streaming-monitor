@@ -7,12 +7,12 @@
 #
 # Build context: repository root.
 #   docker build -f server/Dockerfile.baseline -t fsm-server:baseline .
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:9.0.321 AS build
 WORKDIR /src
 COPY server/ ./server/
 RUN dotnet publish server/src/FileStreaming.Server -c Release -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0
+FROM mcr.microsoft.com/dotnet/aspnet:9.0.23
 WORKDIR /app
 COPY --from=build /app .
 COPY docs/api/reference/openapi.yaml ./docs/api/reference/openapi.yaml

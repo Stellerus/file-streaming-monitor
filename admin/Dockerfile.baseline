@@ -8,7 +8,7 @@
 #
 # Build context: admin/.
 #   docker build -f admin/Dockerfile.baseline -t fsm-admin:baseline admin
-FROM node:26
+FROM node:26.15.0
 WORKDIR /app
 COPY . .
 RUN npm ci --no-audit --no-fund && npm run build

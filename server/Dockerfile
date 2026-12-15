@@ -8,12 +8,14 @@
 #      cached NuGet restore layer.
 #   3. Ubuntu "chiseled" runtime: no shell, no package manager, only the libraries .NET needs - smaller and with a
 #      much smaller attack surface. ICU is not needed (InvariantGlobalization in the project file).
-#   4. Non-root user: chiseled images run as the unprivileged user "app" (UID 1654).
+#   4. Non-root user: the unprivileged user "app" (UID 1654), set explicitly with USER.
 #   5. Health check without curl: the server binary checks itself ("--health", see Hosting/HealthCheckCommand.cs).
 
-ARG DOTNET_VERSION=9.0
+# Exact versions of the base images (docs/containers.md, "Versions"): a rebuild later gives the same image.
+ARG SDK_VERSION=9.0.321
+ARG ASPNET_VERSION=9.0.23
 
-FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
+FROM mcr.microsoft.com/dotnet/sdk:${SDK_VERSION} AS build
 # Set by BuildKit (amd64 or arm64); the SDK accepts it as the target architecture.
 ARG TARGETARCH
 WORKDIR /src
@@ -34,7 +36,12 @@ RUN dotnet publish server/src/FileStreaming.Server/FileStreaming.Server.csproj \
     # Folders for the mounted files and the database, owned by the non-root user of the runtime image.
     && mkdir -p /data/files /data/db
 
-FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION}-noble-chiseled AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:${ASPNET_VERSION}-noble-chiseled AS runtime
+# Version of the project, the same as the image tag (IMAGE_TAG in docker-compose.yml).
+ARG VERSION=1.0.0
+LABEL org.opencontainers.image.title="file-streaming-monitor/server" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.source="https://github.com/Stellerus/file-streaming-monitor"
 WORKDIR /app
 
 COPY --from=build /app .
@@ -50,5 +57,8 @@ VOLUME ["/data/db"]
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
     CMD ["dotnet", "FileStreaming.Server.dll", "--health"]
+
+# The base image already runs as "app"; stated here so that the image does not depend on that default.
+USER $APP_UID
 
 ENTRYPOINT ["dotnet", "FileStreaming.Server.dll"]

@@ -13,7 +13,9 @@ services:
     build:
       context: .
       dockerfile: server/Dockerfile
-    image: file-streaming-monitor/server:${IMAGE_TAG:-latest}
+      args:
+        VERSION: ${IMAGE_TAG:-1.0.0}
+    image: file-streaming-monitor/server:${IMAGE_TAG:-1.0.0}
     ports:
       - "${SERVER_PORT:-8080}:8080"
     environment:
@@ -57,7 +59,9 @@ services:
   admin:
     build:
       context: ./admin
-    image: file-streaming-monitor/admin:${IMAGE_TAG:-latest}
+      args:
+        VERSION: ${IMAGE_TAG:-1.0.0}
+    image: file-streaming-monitor/admin:${IMAGE_TAG:-1.0.0}
     networks:
       default:
         ipv4_address: 172.30.0.10     # fixed, so the server trusts X-Forwarded-For only from this proxy
@@ -89,9 +93,11 @@ services:
         max-file: "3"
 
   # Public demo instance only (docker compose --profile public up -d): HTTPS with automatic certificates.
+  # Runs as root inside the container to bind ports 80 and 443, but with every Linux capability dropped except
+  # binding those ports (docs/containers.md, "Containers").
   proxy:
     profiles: ["public"]
-    image: caddy:2.8-alpine
+    image: caddy:2.11.9-alpine
     networks:
       default:
         ipv4_address: 172.30.0.11
@@ -107,6 +113,19 @@ services:
     depends_on:
       admin:
         condition: service_healthy
+    healthcheck:
+      # Caddy's admin API answers only inside the container (localhost:2019).
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:

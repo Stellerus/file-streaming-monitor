@@ -67,12 +67,14 @@ start-up and prints it in the log.
 | `.dockerignore` | [`server/Dockerfile.dockerignore`](server/Dockerfile.dockerignore) (allow-list), [`admin/.dockerignore`](admin/.dockerignore), [`.dockerignore`](.dockerignore) | Build log: small context transfer |
 | `docker-compose.yml` | [`docker-compose.yml`](docker-compose.yml) | `docker compose up --build -d`, `docker compose ps` → healthy |
 | `.env.example` | [`.env.example`](.env.example): every variable with default and comment | `docker compose config` |
-| Image descriptions (purpose, base and why, size, optimisations) | [docs/containers.md → Images](docs/containers.md#images) | `docker image ls file-streaming-monitor/*` |
-| Container descriptions (role, ports, volumes, env, health check, limits) | [docs/containers.md → Containers](docs/containers.md#containers) | `docker inspect`, `docker stats --no-stream` |
+| Image descriptions (purpose, base and why, size, optimisations) | [docs/containers.md → Images](docs/containers.md#images) | `docker image ls --filter "reference=file-streaming-monitor/*"` |
+| Container descriptions (role, ports, volumes, env, health check, limits, user) | [docs/containers.md → Containers](docs/containers.md#containers); explicit `USER` in both Dockerfiles; health check and reduced capabilities for `proxy` | `docker inspect`, `docker stats --no-stream`; CI starts the `public` profile until `proxy` is healthy |
+| Image versioning (no `latest`), pinned base images, rollback | [docs/containers.md → Versions](docs/containers.md#versions); `IMAGE_TAG=1.0.0` in [`.env.example`](.env.example); `ARG …_VERSION` in the Dockerfiles | `docker image ls --filter "reference=file-streaming-monitor/*"` → tag `1.0.0`; label `org.opencontainers.image.version` checked in CI |
 | Environment variables | [docs/containers.md → Environment variables](docs/containers.md#environment-variables) | — |
 | Architecture diagram | [docs/containers.md → Architecture](docs/containers.md#architecture) | — |
 | Minimum RAM/CPU | [docs/containers.md → Minimum host resources](docs/containers.md#minimum-host-resources) | — |
 | Build time, sizes before/after optimisation, cold start | [docs/containers.md → Measurements](docs/containers.md#measurements), [`tools/measure_containers.sh`](tools/measure_containers.sh), [`server/Dockerfile.baseline`](server/Dockerfile.baseline) | GitHub Actions → CI → job `containers` → summary; locally `bash tools/measure_containers.sh` |
+| Suggestions not implemented, with reasons (network split, `/metrics`, dev/prod files) | [docs/containers.md → Not done, and why](docs/containers.md#not-done-and-why) | — |
 
 ## Real-time analytics: requirement map
 

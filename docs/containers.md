@@ -73,9 +73,9 @@ flowchart LR
 | | |
 |---|---|
 | Purpose | REST API, file delivery with byte ranges, monitoring stream, API documentation pages; writes the session journal |
-| Build stage | `mcr.microsoft.com/dotnet/sdk:9.0`: compiles and publishes the four projects of `server/src` |
-| Runtime base | `mcr.microsoft.com/dotnet/aspnet:9.0-noble-chiseled` |
-| Why this base | Official Microsoft image with exactly the ASP.NET Core runtime the app targets. "Chiseled" Ubuntu contains only the libraries .NET needs: no shell, no package manager, no ICU (the app uses invariant globalization), runs as the non-root user `app` (UID 1654) by default. Smaller, fewer CVEs to patch, nothing for an intruder to work with |
+| Build stage | `mcr.microsoft.com/dotnet/sdk:9.0.321`: compiles and publishes the four projects of `server/src` |
+| Runtime base | `mcr.microsoft.com/dotnet/aspnet:9.0.23-noble-chiseled` |
+| Why this base | Official Microsoft image with exactly the ASP.NET Core runtime the app targets. "Chiseled" Ubuntu contains only the libraries .NET needs: no shell, no package manager, no ICU (the app uses invariant globalization), runs as the non-root user `app` (UID 1654; the Dockerfile also sets `USER $APP_UID` explicitly). Smaller, fewer CVEs to patch, nothing for an intruder to work with |
 | Entry point | `dotnet FileStreaming.Server.dll`, port 8080 |
 | Health check | `dotnet FileStreaming.Server.dll --health`: the app checks its own `/health` (the chiseled image has no curl or wget) |
 | Size | see [Measurements](#measurements) |
@@ -98,9 +98,9 @@ Optimisations, each compared in the measurements with `server/Dockerfile.baselin
 | | |
 |---|---|
 | Purpose | Serves the built React SPA and proxies its `/api` calls to the server |
-| Build stage | `node:26-alpine` (Node.js 26 LTS, the same as in CI and on the development PC): `npm ci` from the lock file, type check, `vite build` |
-| Runtime base | `nginxinc/nginx-unprivileged:1.27-alpine` |
-| Why this base | The SPA is static files after the build, so a web server is all that is needed at run time. The official unprivileged nginx variant runs as a non-root user on port 8080 and renders configuration templates with `envsubst` at start-up (`API_UPSTREAM`). Alpine keeps it small |
+| Build stage | `node:26.15.0-alpine` (Node.js 26 LTS, the same major version as in CI and on the development PC): `npm ci` from the lock file, type check, `vite build` |
+| Runtime base | `nginxinc/nginx-unprivileged:1.30.6-alpine` |
+| Why this base | The SPA is static files after the build, so a web server is all that is needed at run time. The official unprivileged nginx variant runs as a non-root user (`nginx`, UID 101; `USER 101` in the Dockerfile) on port 8080 and renders configuration templates with `envsubst` at start-up (`API_UPSTREAM`). Alpine keeps it small |
 | Health check | `wget -q --spider http://127.0.0.1:8080/healthz` |
 | Size | see [Measurements](#measurements) |
 
@@ -114,11 +114,30 @@ with `node_modules` and the sources, served by the Vite preview server as root):
 4. **A production web server instead of a development tool**, non-root, with a health check; hashed assets are
    cached by browsers for a year, `index.html` is never cached.
 
-### `caddy:2.8-alpine` (public instance only)
+### `caddy:2.11.9-alpine` (public instance only)
 
 Official Caddy image, used unchanged with [`deploy/Caddyfile`](../deploy/Caddyfile). Chosen because it obtains and
-renews Let's Encrypt certificates by itself (NFR-09: TLS outside the test network) with a short configuration that
-CI validates (`caddy validate`).
+renews Let's Encrypt certificates by itself (NFR-09: TLS outside the test network) with a short configuration. CI
+validates the configuration (`caddy validate`) and starts the `public` profile with `PUBLIC_DOMAIN=localhost`
+(certificate from Caddy's local CA) until it is healthy and answers over HTTPS.
+
+## Versions
+
+* **Our images** are tagged with the project version, `IMAGE_TAG` (default `1.0.0`), never `latest`. The version
+  follows semantic versioning: a patch for fixes, a minor version for backwards-compatible additions, a major version
+  for breaking changes. It is also written into each image as the label `org.opencontainers.image.version`, so a
+  running container shows which version it is (`docker inspect`).
+* **A release** raises `IMAGE_TAG` in `.env`, builds and starts: `docker compose up -d --build`. The images of
+  earlier versions stay on the host under their own tags (or in a registry, if one is used).
+* **Rollback:** `IMAGE_TAG=<previous version> docker compose up -d` (without `--build`) starts the previous images
+  again. Database migrations only go forward, so before an update that changes the database schema the journal is
+  backed up ([deploy/README.md](../deploy/README.md), "Back up the session journal") and restored together with the
+  rollback.
+* **Base images** are pinned to exact versions in the Dockerfiles (`ARG SDK_VERSION`, `ASPNET_VERSION`,
+  `NODE_VERSION`, `NGINX_VERSION`) and in `docker-compose.yml` (Caddy), so a rebuild later uses the same base. Updating
+  a base image is a deliberate change of one line, followed by CI and a new project version. A stricter option,
+  pinning by digest (`image@sha256:…`), is not used, to keep the files readable; the exact version tags are enough
+  for this project.
 
 ## Containers
 
@@ -129,13 +148,19 @@ CI validates (`caddy validate`).
 | Address on the network | assigned by Docker | 172.30.0.10 (fixed) | 172.30.0.11 (fixed) |
 | Volumes | `./data/files` → `/data/files` (read-only); `server-db` → `/data/db` | — | `./deploy/Caddyfile` (read-only); `caddy-data`, `caddy-config` (certificates) |
 | Environment | see [Variables](#environment-variables) | `API_UPSTREAM=server:8080` | `PUBLIC_DOMAIN` |
-| Health check | `--health` every 10 s, timeout 3 s, 3 retries, start period 15 s | `/healthz` every 10 s | — |
+| Health check | `--health` every 10 s, timeout 3 s, 3 retries, start period 15 s | `/healthz` every 10 s | Caddy admin API (`localhost:2019/config/`) every 10 s |
 | Starts after | — | `server` is healthy | `admin` is healthy |
 | CPU / memory limit | `${SERVER_CPUS:-2.0}` / `${SERVER_MEMORY:-512M}` (reservation 128M) | `${ADMIN_CPUS:-0.5}` / `${ADMIN_MEMORY:-64M}` | 0.5 / 64M |
-| Hardening | non-root, `read_only` root file system + `tmpfs /tmp`, `no-new-privileges` | non-root, `no-new-privileges` | — |
+| User | `app` (UID 1654), `USER` in the Dockerfile | `nginx` (UID 101), `USER` in the Dockerfile | root inside the container, see below |
+| Hardening | non-root, `read_only` root file system + `tmpfs /tmp`, `no-new-privileges` | non-root, `no-new-privileges` | all Linux capabilities dropped except `NET_BIND_SERVICE`, `no-new-privileges` |
 | Restart | `unless-stopped` (NFR-08) | `unless-stopped` | `unless-stopped` |
 | Stop | `stop_grace_period: 15s`: live streams end at once, transfers still running after 5 s are aborted and saved as interrupted | default (10 s) | default (10 s) |
 | Logs | JSON, one event per line (structured logging of the server), rotated 3 × 10 MB | nginx access log, rotated 3 × 10 MB | JSON, rotated |
+
+**Why `proxy` runs as root.** Caddy must bind ports 80 and 443 (below 1024) and write its certificates into its
+volumes. Running it as another user would need file capabilities on the binary, which `no-new-privileges` blocks, and
+a change of the volume owners. Instead the container keeps root but gets none of root's powers except binding
+ports: `cap_drop: ALL`, `cap_add: NET_BIND_SERVICE`. It is used only on the public instance.
 
 On `docker compose stop` or `restart` the server ends the open live streams at once (the dashboards reconnect to
 the new instance by themselves) and aborts transfers that are still running after 5 s, so their sessions are saved
@@ -160,7 +185,7 @@ Set in `.env` (template: [`.env.example`](../.env.example)); every variable is o
 | `SERVER_PORT` / `ADMIN_PORT` | `8080` / `3000` | — | Host ports; may include an address, e.g. `127.0.0.1:8080` on the public instance so that only Caddy (HTTPS) is reachable from outside |
 | `SERVER_CPUS` / `SERVER_MEMORY` | `2.0` / `512M` | — | Limits of `server` |
 | `ADMIN_CPUS` / `ADMIN_MEMORY` | `0.5` / `64M` | — | Limits of `admin` |
-| `IMAGE_TAG` | `latest` | — | Tag of the built images |
+| `IMAGE_TAG` | `1.0.0` | — (build argument `VERSION`) | Version of the built images (tag and label); see [Versions](#versions) |
 | `PUBLIC_DOMAIN` | `localhost` | not passed (used by Caddy) | Domain of the public instance |
 
 Set inside the server image (not meant to be changed): `ASPNETCORE_HTTP_PORTS=8080`,
@@ -237,9 +262,36 @@ What the project does about it:
 |---|---|
 | One command starts the system | `docker compose up --build -d` then `docker compose ps`: `server` and `admin` are `healthy` |
 | Health checks | `docker inspect --format '{{.State.Health.Status}}' file-streaming-monitor-server-1` |
-| Non-root | `docker compose exec admin id` (uid 101); server: `docker inspect -f '{{.Config.User}}' file-streaming-monitor/server` → `1654` (user `app`) |
+| Non-root | `docker compose exec admin id` (uid 101); server: `docker inspect -f '{{.Config.User}}' file-streaming-monitor/server:1.0.0` → `1654` (user `app`) |
+| Image versions | `docker image ls --filter "reference=file-streaming-monitor/*"` (tag `1.0.0`); `docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' file-streaming-monitor/server:1.0.0` → `1.0.0` |
+| Public profile | `docker compose --profile public up -d --wait` with `PUBLIC_DOMAIN=localhost`, then `curl -k https://localhost/health`; also a CI step |
 | Read-only root file system | `docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' file-streaming-monitor-server-1` → `true` |
 | Limits | `docker stats --no-stream` (MEM LIMIT column) |
 | Journal survives a restart | download a file, `docker compose restart server`, the session is still in the web app |
-| Image sizes | `docker image ls file-streaming-monitor/*` |
+| Image sizes | `docker image inspect -f "{{.Size}}" file-streaming-monitor/admin:1.0.0` (the measured value, in bytes); `docker image ls` shows the disk usage, which with the containerd image store of Docker Desktop is several times larger |
 | Measurements | GitHub Actions → workflow CI → job `containers` → summary |
+
+## Not done, and why
+
+These suggestions are deliberately not implemented; the reasons are recorded so that the decision can be revisited.
+
+* **Separate frontend and backend networks.** The Android client talks to the server directly on port 8080, and a
+  Docker network marked `internal` cannot publish ports, so the server would stay on a network reachable from the
+  host in any case. The protection that a split would give is already in place by other means: on the public
+  instance only Caddy's ports 80 and 443 are reachable from outside (the server and web app ports are bound to
+  `127.0.0.1`), and the server trusts `X-Forwarded-For` only from the two proxy addresses. A split would also have to
+  rebuild the fixed-address scheme of the proxies, which the rate limit depends on.
+* **A vulnerability scanner in CI** (Trivy, Grype). The base images are kept current instead: they are pinned to
+  versions that are supported and patched at the time of the release (.NET 9.0.23, nginx 1.30.6 stable, Caddy 2.11.9,
+  Node.js 26.15.0 LTS), the final server image is chiseled (no shell, no package manager) and the Node.js image is used
+  only in the build stage, so it is not part of any running container. A scanner was left out because it adds a
+  third-party tool with its own supply-chain risk (the Trivy images and GitHub Action were compromised in March
+  2026) and would need a policy for findings without a fix; it is the first addition for a long-running deployment.
+* **A Prometheus endpoint (`/metrics`).** The BA lists Prometheus only as an optional extension (section 2.4). The
+  system already exposes its metrics in its own form: the live stream, `GET /api/admin/monitoring/snapshot`,
+  statistics and export ([realtime.md](realtime.md)). A second format would add a dependency without a user of it in
+  this project.
+* **Separate Compose files for development and production.** One file with profiles covers both cases: development
+  uses the defaults, the public instance adds the `public` profile and a few values in `.env` (domain, ports bound to
+  the host, token). Separate files would duplicate most of the configuration and could drift apart.
+

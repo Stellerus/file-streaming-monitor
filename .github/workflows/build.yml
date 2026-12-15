@@ -44,7 +44,7 @@ jobs:
           cp .env.example .env && docker compose config --quiet
           docker compose --profile public config --quiet
           docker run --rm -e PUBLIC_DOMAIN=demo.example.org -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            caddy:2.8-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+            caddy:2.11.9-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Measure images (build time, size, rebuild, cold start, memory)
         run: |
           tools/measure_containers.sh measurements
@@ -78,9 +78,18 @@ jobs:
             | tee -a "$GITHUB_STEP_SUMMARY"
           docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}" | tee measurements/stats-under-stream.txt
           kill $LOAD_PID || true
+      - name: Images carry their version; public profile (Caddy, HTTPS) starts and becomes healthy
+        run: |
+          docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' file-streaming-monitor/server:1.0.0 | grep -x 1.0.0
+          docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' file-streaming-monitor/admin:1.0.0 | grep -x 1.0.0
+          # PUBLIC_DOMAIN=localhost (from .env.example): Caddy issues a certificate from its own local CA, no ACME.
+          docker compose --profile public up -d --wait --wait-timeout 120
+          docker compose --profile public ps
+          curl -kfs https://localhost/health
+          curl -kfs -o /dev/null https://localhost/
       - name: Stop the system
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile public down -v
       - uses: actions/upload-artifact@v6
         if: always()
         with:
